@@ -409,6 +409,8 @@
 }
 .rp__event-dot--theft    { background: var(--accent-crit, #ef4444); }
 .rp__event-dot--speeding { background: var(--accent-warn, #f59e0b); }
+/* A stop (lib/playbackLegs stopEvents): grey, a pause rather than an alarm. */
+.rp__event-dot--stop     { background: #64748b; }
 .rp__event-dot--refill   { background: var(--accent-ok, #22c55e); }
 .rp__event-dot--fault    { background: var(--accent-warn, #f59e0b); }
 .rp__event-dot--zone,

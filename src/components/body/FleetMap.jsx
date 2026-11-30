@@ -55,6 +55,7 @@ const EMPTY_TRACKED = new Set();
 import { useVehiclePlayback } from "../../hooks/useVehiclePlayback";
 import { useRoutePlayback } from "../../hooks/useRoutePlayback";
 import { travelledTo, gapsOf, sampleAt, syncReveal, minuteMarks, zonesAt } from "../../lib/playbackPath";
+import { withStops } from "../../lib/playbackLegs";
 import { useFloatingWindow, useSafeAreaVars } from "../../hooks/useFloatingWindow";
 import VehicleCamera from "./VehicleCamera";
 import MapLayersMenu from "./MapLayersMenu";
@@ -3618,8 +3619,16 @@ export default function FleetMap() {
   // ── Route playback ────────────────────────────────────────────────────────
   const playbackVehicle = playbackId ? findVehicle(playbackId) : null;
   const {
-    data: pbData, points: pbPoints, events: pbEvents, loading: pbLoading, error: pbError,
+    data: pbData, points: pbPoints, events: pbServerEvents, loading: pbLoading, error: pbError,
   } = useVehiclePlayback(orgId, playbackVehicle?.vehicleId, playbackId ? playbackDay : null);
+  // The server sends the alarms; the stops (5 min or more, by position) are
+  // worked out here from the same fixes, and named after the geofence drawn
+  // in Samad they are in (lib/playbackLegs stopEvents). Listed, marked on the
+  // scrubber and pinned on the map like the alarms.
+  const pbEvents = useMemo(
+    () => withStops(pbServerEvents, pbPoints, { fences: layerFences, ongoing: pbData?.complete === false }),
+    [pbServerEvents, pbPoints, layerFences, pbData],
+  );
   const pb = useRoutePlayback(pbPoints);
   // Pulled out so the draw effect below can list it as a dependency without
   // listing `pb`, whose identity changes on every render.

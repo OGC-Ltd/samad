@@ -20,7 +20,7 @@
 // and the trip matches the figure the route line has always shown.
 
 import { haversineM } from "./tripProgress";
-import { indexAt } from "./playbackPath";
+import { indexAt, zonesAt } from "./playbackPath";
 
 /** A stop is at least this long; the same minimum as the server's stops. */
 const MIN_STOP_MS = 3 * 60_000;
@@ -134,3 +134,88 @@ export function legProgress(points, cum, legs, tMs) {
 
 /** Kilometres the way the panel prints them. */
 export const km = (m) => (m / 1000).toFixed(1);
+
+/* ── Stops on the replay's timeline ──────────────────────────────────────── */
+
+/**
+ * A stop worth listing beside the alarms is at least this long (operator,
+ * 2026-11-30: "5 minutes"). Legs still split at MIN_STOP_MS.
+ */
+export const STOP_EVENT_MIN_MS = 5 * 60_000;
+
+/** "25 min", "1 h 12 min". */
+export function stopLength(ms) {
+  const m = Math.max(0, Math.round(ms / 60_000));
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`;
+}
+
+/**
+ * The geofence drawn in Samad a point is inside, or null: the smallest, when
+ * they nest. Polygons by their ring, circles (a Point with radiusM) by their
+ * radius. Roads are left out: a stop on a road is not "at" it.
+ */
+export function fenceAt(point, fences) {
+  if (!point || !fences?.length) return null;
+  let best = null, bestHa = Infinity;
+  for (const f of fences) {
+    const g = f?.geometry, p = f?.properties ?? {};
+    let inside = false;
+    if (g?.type === "Point" && p.radiusM > 0) {
+      const [lng, lat] = g.coordinates ?? [];
+      inside = haversineM(point, { lat, lng }) <= p.radiusM;
+    } else if (g?.type === "Polygon") {
+      inside = zonesAt(point, [f]).length > 0;
+    }
+    if (!inside) continue;
+    const ha = p.areaHa ?? (g.type === "Point" ? (Math.PI * p.radiusM * p.radiusM) / 10_000 : Infinity);
+    if (ha < bestHa) { best = p.name ?? null; bestHa = ha; }
+  }
+  return best;
+}
+
+/**
+ * The day's stops as timeline events, shown like the alarms (operator,
+ * 2026-11-30: "I'd like to see them like the way no seatbelt is shown"):
+ *
+ *   { t, endT, kind: "stop", severity: "info",
+ *     label: "Stopped" | "Stopped · Mombasa Yard",
+ *     detail: "1 h 12 min · engine off" | "40 min so far · engine on" }
+ *
+ * The stops are stopsOf's (by position, not the speed column), kept when at
+ * least STOP_EVENT_MIN_MS. Engine on or off is what most of its fixes say.
+ * `ongoing`: the replay runs up to now, so a stop reaching the last fix is
+ * still going ("so far").
+ */
+export function stopEvents(points, { fences = [], ongoing = false } = {}) {
+  if (!points?.length) return [];
+  const lastT = points[points.length - 1].t;
+  const out = [];
+  for (const s of stopsOf(points)) {
+    if (s.to - s.from < STOP_EVENT_MIN_MS) continue;
+    let on = 0, n = 0, at = null;
+    for (const p of points) {
+      if (p.t < s.from) continue;
+      if (p.t > s.to) break;
+      if (!at) at = p;
+      n++;
+      if (p.eng) on++;
+    }
+    const engine = n && on * 2 > n ? "engine on" : "engine off";
+    const running = ongoing && s.to >= lastT - 60_000;
+    const fence = fenceAt(at, fences);
+    out.push({
+      t: s.from, endT: s.to, kind: "stop", severity: "info",
+      label: fence ? `Stopped · ${fence}` : "Stopped",
+      detail: `${stopLength(s.to - s.from)}${running ? " so far" : ""} · ${engine}`,
+    });
+  }
+  return out;
+}
+
+/** The server's events with the stops added, in time order. */
+export function withStops(events, points, opts) {
+  const stops = stopEvents(points, opts);
+  if (!stops.length) return events ?? [];
+  return [...(events ?? []), ...stops].sort((a, b) => a.t - b.t);
+}
