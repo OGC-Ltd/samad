@@ -210,14 +210,18 @@ export function engineDuring(points, from, to) {
  *
  *   { t, endT, kind: "stop", severity: "info",
  *     label: "Stopped" | "Stopped · Mombasa Yard",
- *     detail: "1 h 12 min · engine off" | "40 min so far · engine on"
- *           | "25 min · engine on · then no signal" | "6 h 36 min · engine unknown" }
+ *     detail: "1 h 12 min" | "40 min so far" | "25 min · then no signal" }
  *
  * The stops are stopsOf's (by position, not the speed column), kept when at
  * least STOP_EVENT_MIN_MS. A stop that runs to the last reading is "so far"
  * only while the tracker is still reporting (its last reading within FRESH_MS
  * of `now`); if it went quiet, all we know is when it stood there, "then no
  * signal" (operator, 2026-11-30: an offline unit read "25 min so far").
+ *
+ * No engine on/off for now (operator, 2026-11-30: "remove the engine on/off
+ * temporarily to avoid confusion"): some trackers report ignition on whatever
+ * the key does, and a 6 h stop "engine on" was not believed. engineDuring is
+ * kept for when it comes back, trusted only for trackers that show an "off".
  *
  * `until`: where the replay ends (now for today, the day's end for a past
  * day). `now`: the clock, for whether the tracker is still reporting.
@@ -238,7 +242,7 @@ export function stopEvents(points, { fences = [], until = null, now = Date.now()
     out.push({
       t: s.from, endT: s.to, kind: "stop", severity: "info",
       label: fence ? `Stopped · ${fence}` : "Stopped",
-      detail: `${stopLength(s.to - s.from)}${running ? " so far" : ""} · ${engineDuring(points, s.from, s.to)}${tail}`,
+      detail: `${stopLength(s.to - s.from)}${running ? " so far" : ""}${tail}`,
     });
   }
   return out;
