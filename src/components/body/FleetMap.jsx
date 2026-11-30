@@ -3626,7 +3626,17 @@ export default function FleetMap() {
   // in Samad they are in (lib/playbackLegs stopEvents). Listed, marked on the
   // scrubber and pinned on the map like the alarms.
   const pbEvents = useMemo(
-    () => withStops(pbServerEvents, pbPoints, { fences: layerFences, ongoing: pbData?.complete === false }),
+    // The replay ends at its last day's end, or now if that is still to come
+    // (a range's `complete` is its first day's). A stop reaching the last
+    // reading is "so far" only while the tracker still reports.
+    () => {
+      const now = Date.now();
+      return withStops(pbServerEvents, pbPoints, {
+        fences: layerFences,
+        until: pbData?.to ? Math.min(pbData.to, now) : null,
+        now,
+      });
+    },
     [pbServerEvents, pbPoints, layerFences, pbData],
   );
   const pb = useRoutePlayback(pbPoints);

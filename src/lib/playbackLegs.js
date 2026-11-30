@@ -174,40 +174,74 @@ export function fenceAt(point, fences) {
   return best;
 }
 
+/** Readings further apart than this are a silence: the engine is not known across it. */
+const ENGINE_GAP_MS = 5 * 60_000;
+/** The tracker counts as still reporting when its last reading is this recent. */
+export const FRESH_MS = 10 * 60_000;
+
+/**
+ * The engine during [from, to], by TIME, not by counting readings: each
+ * reading speaks for the time until the next one (operator, 2026-11-30: a
+ * 6 h stop read "engine on" from a few readings either side of a long
+ * silence). A silence (over ENGINE_GAP_MS) after an "off" reading is off: a
+ * parked tracker sleeps, as the driver hours read it too. A silence after an
+ * "on" reading is not known: a dead zone, or switched off unseen. "engine on"
+ * / "engine off" when what is known covers at least half of the stop, else
+ * "engine unknown".
+ */
+export function engineDuring(points, from, to) {
+  let onMs = 0, offMs = 0;
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i], b = points[i + 1];
+    if (b.t <= from) continue;
+    if (a.t >= to) break;
+    if (b.t - a.t > ENGINE_GAP_MS && a.eng) continue;
+    const ms = Math.min(b.t, to) - Math.max(a.t, from);
+    if (ms <= 0) continue;
+    if (a.eng) onMs += ms; else offMs += ms;
+  }
+  if ((onMs + offMs) * 2 < to - from) return "engine unknown";
+  return onMs > offMs ? "engine on" : "engine off";
+}
+
 /**
  * The day's stops as timeline events, shown like the alarms (operator,
  * 2026-11-30: "I'd like to see them like the way no seatbelt is shown"):
  *
  *   { t, endT, kind: "stop", severity: "info",
  *     label: "Stopped" | "Stopped · Mombasa Yard",
- *     detail: "1 h 12 min · engine off" | "40 min so far · engine on" }
+ *     detail: "1 h 12 min" | "40 min so far" }
  *
  * The stops are stopsOf's (by position, not the speed column), kept when at
- * least STOP_EVENT_MIN_MS. Engine on or off is what most of its fixes say.
- * `ongoing`: the replay runs up to now, so a stop reaching the last fix is
- * still going ("so far").
+ * least STOP_EVENT_MIN_MS. A stop that runs to the last reading is "so far"
+ * only while the tracker is still reporting (its last reading within FRESH_MS
+ * of `now`); if it went quiet, just its length (operator, 2026-11-30: an
+ * offline unit read "25 min so far"; "then no signal" was not wanted either).
+ *
+ * No engine on/off for now (operator, 2026-11-30: "remove the engine on/off
+ * temporarily to avoid confusion"): some trackers report ignition on whatever
+ * the key does, and a 6 h stop "engine on" was not believed. engineDuring is
+ * kept for when it comes back, trusted only for trackers that show an "off".
+ *
+ * `until`: where the replay ends (now for today, the day's end for a past
+ * day). `now`: the clock, for whether the tracker is still reporting.
  */
-export function stopEvents(points, { fences = [], ongoing = false } = {}) {
+export function stopEvents(points, { fences = [], until = null, now = Date.now() } = {}) {
   if (!points?.length) return [];
   const lastT = points[points.length - 1].t;
+  const end = until ?? lastT;
+  const quietAfter = end - lastT > FRESH_MS;
   const out = [];
   for (const s of stopsOf(points)) {
     if (s.to - s.from < STOP_EVENT_MIN_MS) continue;
-    let on = 0, n = 0, at = null;
-    for (const p of points) {
-      if (p.t < s.from) continue;
-      if (p.t > s.to) break;
-      if (!at) at = p;
-      n++;
-      if (p.eng) on++;
-    }
-    const engine = n && on * 2 > n ? "engine on" : "engine off";
-    const running = ongoing && s.to >= lastT - 60_000;
+    const at = points.find((p) => p.t >= s.from) ?? null;
+    const atEnd = s.to >= lastT - 60_000;
+    const running = atEnd && !quietAfter && now - lastT <= FRESH_MS;
     const fence = fenceAt(at, fences);
     out.push({
       t: s.from, endT: s.to, kind: "stop", severity: "info",
       label: fence ? `Stopped · ${fence}` : "Stopped",
-      detail: `${stopLength(s.to - s.from)}${running ? " so far" : ""} · ${engine}`,
+      detail: `${stopLength(s.to - s.from)}${running ? " so far" : ""}`,
     });
   }
   return out;
