@@ -101,3 +101,56 @@ describe("legProgress", () => {
 it("prints kilometres to one decimal", () => {
   expect(km(12345)).toBe("12.3");
 });
+
+import { stopEvents, withStops, fenceAt, stopLength, STOP_EVENT_MIN_MS } from "./playbackLegs";
+
+describe("stops on the replay's timeline", () => {
+  // Drives (0-2 min), stands 4 min (2-6), drives (6-8), stands 72 min with the
+  // engine off (8-80), drives (80-82), then stands with the engine on (82-122).
+  const day = [
+    p(0, 0.00, { eng: true }), p(1, 0.01, { eng: true }), p(2, 0.02, { eng: true }),
+    p(4, 0.02, { eng: true }), p(6, 0.02, { eng: true }),
+    p(7, 0.03, { eng: true }), p(8, 0.04, { eng: true }),
+    ...[20, 40, 60, 80].map((m) => p(m, 0.04, { eng: false })),
+    p(81, 0.05, { eng: true }), p(82, 0.06, { eng: true }),
+    ...[92, 102, 112, 122].map((m) => p(m, 0.06, { eng: true })),
+  ];
+
+  it("lists stops of 5 minutes or more, with how long and the engine", () => {
+    expect(STOP_EVENT_MIN_MS).toBe(5 * MIN);
+    const ev = stopEvents(day);
+    expect(ev).toHaveLength(2); // the 4-minute stop is left out
+    expect(ev[0]).toMatchObject({ t: 8 * MIN, endT: 80 * MIN, kind: "stop", severity: "info",
+      label: "Stopped", detail: "1 h 12 min · engine off" });
+    expect(ev[1]).toMatchObject({ t: 82 * MIN, endT: 122 * MIN, detail: "40 min · engine on" });
+  });
+
+  it("says 'so far' for a stop still going when the replay runs up to now", () => {
+    expect(stopEvents(day, { ongoing: true })[1].detail).toBe("40 min so far · engine on");
+    expect(stopEvents(day, { ongoing: true })[0].detail).toBe("1 h 12 min · engine off");
+  });
+
+  it("names the geofence drawn in Samad the stop is in, the smallest when they nest", () => {
+    const sq = (name, d, areaHa) => ({ type: "Feature", properties: { name, areaHa, source: "samad" },
+      geometry: { type: "Polygon", coordinates: [[[35 - d, 0.04 - d], [35 + d, 0.04 - d], [35 + d, 0.04 + d], [35 - d, 0.04 + d], [35 - d, 0.04 - d]]] } });
+    const yard = { type: "Feature", properties: { name: "Mombasa Yard", radiusM: 50, source: "samad" },
+      geometry: { type: "Point", coordinates: [35, 0.06] } };
+    const ev = stopEvents(day, { fences: [sq("Depot", 0.005, 120), sq("Bay 2", 0.001, 4), yard] });
+    expect(ev[0].label).toBe("Stopped · Bay 2");
+    expect(ev[1].label).toBe("Stopped · Mombasa Yard");
+    expect(fenceAt({ lat: 1, lng: 1 }, [yard])).toBe(null);
+  });
+
+  it("merges the stops with the server's alarms in time order", () => {
+    const alarms = [{ t: 30 * MIN, kind: "alarm", label: "No Seatbelt" }, { t: 100 * MIN, kind: "alarm", label: "Phone Use" }];
+    expect(withStops(alarms, day).map((e) => e.label)).toEqual(["Stopped", "No Seatbelt", "Stopped", "Phone Use"]);
+    expect(withStops(alarms, [])).toBe(alarms);
+    expect(withStops(undefined, [])).toEqual([]);
+  });
+
+  it("writes lengths in minutes and hours", () => {
+    expect(stopLength(5 * MIN)).toBe("5 min");
+    expect(stopLength(72 * MIN)).toBe("1 h 12 min");
+    expect(stopLength(125 * MIN)).toBe("2 h 05 min");
+  });
+});
