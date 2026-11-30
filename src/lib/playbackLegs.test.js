@@ -132,7 +132,7 @@ describe("stops on the replay's timeline", () => {
     expect(stopEvents(day, { until: 125 * MIN, now: 125 * MIN })[1].detail).toBe("40 min so far");
     expect(stopEvents(day, { until: 125 * MIN, now: 125 * MIN })[0].detail).toBe("1 h 12 min");
     // Now 3 h later and nothing since: offline. Not "so far" (operator, 2026-11-30).
-    expect(stopEvents(day, { until: 300 * MIN, now: 300 * MIN })[1].detail).toBe("40 min · then no signal");
+    expect(stopEvents(day, { until: 300 * MIN, now: 300 * MIN })[1].detail).toBe("40 min");
     // A past day whose readings run to its end: neither.
     expect(stopEvents(day, { until: 125 * MIN, now: 5000 * MIN })[1].detail).toBe("40 min");
   });

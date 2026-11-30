@@ -210,13 +210,13 @@ export function engineDuring(points, from, to) {
  *
  *   { t, endT, kind: "stop", severity: "info",
  *     label: "Stopped" | "Stopped · Mombasa Yard",
- *     detail: "1 h 12 min" | "40 min so far" | "25 min · then no signal" }
+ *     detail: "1 h 12 min" | "40 min so far" }
  *
  * The stops are stopsOf's (by position, not the speed column), kept when at
  * least STOP_EVENT_MIN_MS. A stop that runs to the last reading is "so far"
  * only while the tracker is still reporting (its last reading within FRESH_MS
- * of `now`); if it went quiet, all we know is when it stood there, "then no
- * signal" (operator, 2026-11-30: an offline unit read "25 min so far").
+ * of `now`); if it went quiet, just its length (operator, 2026-11-30: an
+ * offline unit read "25 min so far"; "then no signal" was not wanted either).
  *
  * No engine on/off for now (operator, 2026-11-30: "remove the engine on/off
  * temporarily to avoid confusion"): some trackers report ignition on whatever
@@ -238,11 +238,10 @@ export function stopEvents(points, { fences = [], until = null, now = Date.now()
     const atEnd = s.to >= lastT - 60_000;
     const running = atEnd && !quietAfter && now - lastT <= FRESH_MS;
     const fence = fenceAt(at, fences);
-    const tail = atEnd && quietAfter ? " · then no signal" : "";
     out.push({
       t: s.from, endT: s.to, kind: "stop", severity: "info",
       label: fence ? `Stopped · ${fence}` : "Stopped",
-      detail: `${stopLength(s.to - s.from)}${running ? " so far" : ""}${tail}`,
+      detail: `${stopLength(s.to - s.from)}${running ? " so far" : ""}`,
     });
   }
   return out;
