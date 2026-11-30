@@ -102,7 +102,7 @@ it("prints kilometres to one decimal", () => {
   expect(km(12345)).toBe("12.3");
 });
 
-import { stopEvents, withStops, fenceAt, stopLength, STOP_EVENT_MIN_MS } from "./playbackLegs";
+import { stopEvents, withStops, fenceAt, stopLength, engineDuring, STOP_EVENT_MIN_MS } from "./playbackLegs";
 
 describe("stops on the replay's timeline", () => {
   // Drives (0-2 min), stands 4 min (2-6), drives (6-8), stands 72 min with the
@@ -113,7 +113,9 @@ describe("stops on the replay's timeline", () => {
     p(7, 0.03, { eng: true }), p(8, 0.04, { eng: true }),
     ...[20, 40, 60, 80].map((m) => p(m, 0.04, { eng: false })),
     p(81, 0.05, { eng: true }), p(82, 0.06, { eng: true }),
-    ...[92, 102, 112, 122].map((m) => p(m, 0.06, { eng: true })),
+    // idling: a running engine reports every couple of minutes
+    ...Array.from({ length: 20 }, (_, i) => p(84 + 2 * i, 0.06, { eng: true })),
+    p(122, 0.06, { eng: true }),
   ];
 
   it("lists stops of 5 minutes or more, with how long and the engine", () => {
@@ -125,9 +127,32 @@ describe("stops on the replay's timeline", () => {
     expect(ev[1]).toMatchObject({ t: 82 * MIN, endT: 122 * MIN, detail: "40 min · engine on" });
   });
 
-  it("says 'so far' for a stop still going when the replay runs up to now", () => {
-    expect(stopEvents(day, { ongoing: true })[1].detail).toBe("40 min so far · engine on");
-    expect(stopEvents(day, { ongoing: true })[0].detail).toBe("1 h 12 min · engine off");
+  it("says 'so far' only while the tracker is still reporting", () => {
+    // Replaying today, last reading at 122 min, now 125 min: still reporting.
+    expect(stopEvents(day, { until: 125 * MIN, now: 125 * MIN })[1].detail).toBe("40 min so far · engine on");
+    expect(stopEvents(day, { until: 125 * MIN, now: 125 * MIN })[0].detail).toBe("1 h 12 min · engine off");
+    // Now 3 h later and nothing since: offline. Not "so far" (operator, 2026-11-30).
+    expect(stopEvents(day, { until: 300 * MIN, now: 300 * MIN })[1].detail).toBe("40 min · engine on · then no signal");
+    // A past day whose readings run to its end: neither.
+    expect(stopEvents(day, { until: 125 * MIN, now: 5000 * MIN })[1].detail).toBe("40 min · engine on");
+  });
+
+  it("judges the engine by time; a silence after 'off' is parked, after 'on' unknown", () => {
+    // Engine on at 0, a 6 h silence, engine on again: the readings cover a
+    // few minutes of a 6 h stop. Not "engine on" (operator: KDP445N 6 h 36 min).
+    const quiet = [p(0, 0.00, { eng: true }), p(1, 0.00, { eng: true }), p(2, 0.00, { eng: true }),
+      p(362, 0.00, { eng: true }), p(363, 0.00, { eng: true }), p(364, 0.01, { eng: true })];
+    expect(stopEvents(quiet)[0].detail).toBe("6 h 03 min · engine unknown");
+    expect(engineDuring(quiet, 0, 363 * MIN)).toBe("engine unknown");
+    // Readings every 30 s for 25 min, ignition on: on (KDJ 847X, Port Reitz Yard).
+    const idling = Array.from({ length: 51 }, (_, i) => p(i / 2, 0.00, { eng: true }));
+    expect(engineDuring(idling, 0, 25 * MIN)).toBe("engine on");
+    // Mostly off by time though more readings say on: off.
+    const mixed = [p(0, 0, { eng: true }), p(1, 0, { eng: true }), p(2, 0, { eng: true }), p(3, 0, { eng: false }), p(7, 0, { eng: false }), p(11, 0, { eng: false })];
+    expect(engineDuring(mixed, 0, 11 * MIN)).toBe("engine off");
+    // Engine off, then the tracker sleeps for 2 h: parked, engine off.
+    const asleep = [p(0, 0, { eng: false }), p(120, 0, { eng: false })];
+    expect(engineDuring(asleep, 0, 120 * MIN)).toBe("engine off");
   });
 
   it("names the geofence drawn in Samad the stop is in, the smallest when they nest", () => {
