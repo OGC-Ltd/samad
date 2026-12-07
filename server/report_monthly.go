@@ -31,7 +31,7 @@ import (
 const (
 	monthsBack  = 12  // the oldest month the page offers
 	movedKm     = 1.0 // a unit "worked" a day it covered at least this
-	topOffender = 10  // rows in the worst-offender tables
+	topOffender = 10  // rows in the top-drivers tables
 	topOffline  = 10  // rows in the offline-units table
 )
 
@@ -144,15 +144,16 @@ type monthOffender struct {
 }
 
 type monthSafety struct {
-	Kinds     []monthKind        `json:"kinds"`
-	Total     int                `json:"total"`
-	Units     int                `json:"units"`   // units with at least one incident
-	Per1000   *float64           `json:"per1000"` // incidents per 1,000 km
-	ByGroup   []monthGroupSafety `json:"byGroup"`
-	Offenders []monthOffender    `json:"offenders"`
-	Drivers   []monthOffender    `json:"drivers"`
-	// Units with any incident, and how many of all incidents the top ten carry.
-	OffenderTotal int `json:"offenderTotal"`
+	Kinds   []monthKind        `json:"kinds"`
+	Total   int                `json:"total"`
+	Units   int                `json:"units"`   // units with at least one incident
+	Per1000 *float64           `json:"per1000"` // incidents per 1,000 km
+	ByGroup []monthGroupSafety `json:"byGroup"`
+	// Every unit and its incidents, most first, those with none last
+	// (operator, 2026-12-07: "the units are few … all units and their
+	// recorded policy breaches").
+	ByUnit  []monthOffender `json:"byUnit"`
+	Drivers []monthOffender `json:"drivers"` // the ten with most
 }
 
 type monthRule struct {
@@ -608,21 +609,12 @@ func buildMonthly(in monthIn) monthRep {
 		v := float64(rep.Safety.Total) / use.Km * 1000
 		rep.Safety.Per1000 = &v
 	}
-	var offenders []monthOffender
-	for _, u := range order {
-		if u.total == 0 {
-			continue
-		}
-		offenders = append(offenders, monthOffender{Plate: u.plate, Driver: mainDriver(u.driverKm), Group: u.group, Km: u.km, Counts: u.counts, Total: u.total})
+	byUnit := make([]monthOffender, 0, len(order))
+	for _, u := range order { // by plate, so ties stay in plate order
+		byUnit = append(byUnit, monthOffender{Plate: u.plate, Driver: mainDriver(u.driverKm), Group: u.group, Km: u.km, Counts: u.counts, Total: u.total})
 	}
-	sort.SliceStable(offenders, func(i, j int) bool { return offenders[i].Total > offenders[j].Total })
-	if len(offenders) > topOffender {
-		offenders = offenders[:topOffender]
-	}
-	for _, o := range offenders {
-		rep.Safety.OffenderTotal += o.Total
-	}
-	rep.Safety.Offenders = offenders
+	sort.SliceStable(byUnit, func(i, j int) bool { return byUnit[i].Total > byUnit[j].Total })
+	rep.Safety.ByUnit = byUnit
 	var dl []monthOffender
 	for _, d := range drivers {
 		dl = append(dl, monthOffender{Driver: d.name, Trucks: sortedKeys(d.trucks), Km: d.km, Counts: d.counts, Total: d.total})

@@ -4,7 +4,8 @@
  * theme, navy cards, bar charts and rings, and a "Key insight" closing every page, on Samad's
  * letterhead. The figures are the server's (GET /reports/monthly/figures, server/report_monthly.go).
  *
- * Samad's pages, in Rai Track's order: Executive summary, Safety performance, Worst offenders,
+ * Samad's pages, in Rai Track's order: Executive summary, Safety performance, Policy breaches by unit
+ * (every unit, where Rai Track lists its worst ten),
  * Driver hours (Samad's own), Fleet utilization, System health, The month in detail. No fuel and
  * no weighbridge: Samad has neither. Each breach is counted on its own, never as one total of
  * "policy breaches" across kinds on the summary cards.
@@ -205,11 +206,6 @@ function pageHtml({ n, total, section, body, ctx }) {
 </div>`
 }
 
-/** One to nine in words; ten and over in figures. */
-function countWords(n) {
-  const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']
-  return Number.isInteger(n) && n >= 0 && n < words.length ? words[n] : n0(n)
-}
 const upper = (w) => w.charAt(0).toUpperCase() + w.slice(1)
 
 /** "a", "a and b", "a, b and c". */
@@ -344,7 +340,7 @@ function p2(rep) {
   const s = rep.safety; const rv = rep.reviews
   const kinds = kindsOf(rep)
   const groups = (s.byGroup ?? []).filter((g) => g.km > 0 || g.total > 0)
-  const worst = s.offenders?.[0] ?? null
+  const worst = (s.byUnit ?? []).find((u) => u.total > 0) ?? null
   const top = [...kinds].sort((a, b) => b.total - a.total)[0]
   return `<h1 class="sm">Safety and driver conduct</h1>
 ${partialNote(rep)}
@@ -371,38 +367,72 @@ ${takeaway(s.total === 0
       : `Exposure is spread across <b>${n0(s.units)} ${plural(s.units, 'unit')}</b> rather than a few, and ${esc(KIND_WORDS[top.key] ?? top.label)} is the largest share at ${pct(top.total / s.total)}. A fleet-wide reminder on that will do more here than action on individual drivers.`)}`
 }
 
-// ── Page 3: Worst offenders ─────────────────────────────────────────────────
+// ── Page 3: Policy breaches by unit ─────────────────────────────────────────
 
-/** The units with most against them, each with a line for what was done about it (Rai Track's). */
-function offendersTable(rep) {
-  const off = rep.safety.offenders ?? []
-  if (!off.length) return '<p class="none">No unit recorded an incident during the period.</p>'
+/**
+ * Every unit and its recorded breaches, most first, those with none last (operator, 2026-12-07:
+ * "since the units are few … all units and their recorded policy breaches"). A unit with
+ * breaches keeps Rai Track's line for what was done about it. The list runs on over as many
+ * pages as it needs, the top drivers closing the last one.
+ */
+const UNIT_ROW_MM = 10     // a unit with breaches: its row and its action line
+const CLEAN_ROW_MM = 5.2   // a unit with none: one row
+const PAGE_ROWS_MM = 220   // a page of units alone
+const LAST_ROWS_MM = 115   // the last page, which also carries the drivers and the insight
+
+/** The units, cut into pages by the room their rows take. */
+export function unitChunks(units) {
+  const chunks = []
+  let cur = []; let h = 0
+  for (const u of units) {
+    const hu = u.total > 0 ? UNIT_ROW_MM : CLEAN_ROW_MM
+    if (h + hu > PAGE_ROWS_MM && cur.length) { chunks.push(cur); cur = []; h = 0 }
+    cur.push(u); h += hu
+  }
+  // The last page must leave room for the drivers: when it does not, the drivers get a page of their own.
+  if (h > LAST_ROWS_MM) { chunks.push(cur); cur = [] }
+  chunks.push(cur)
+  return chunks
+}
+
+function unitsTable(rep, list) {
+  if (!list.length) return ''
   const kinds = kindsOf(rep)
   const cols = ['Unit', 'Driver', 'Group', ...kinds.map((k) => k.label), 'Total']
   const span = cols.length - 1
   const row = (r) => `<tr class="case"><td>${esc(r.plate)}</td><td>${r.driver ? esc(r.driver) : 'Not recorded'}</td><td>${esc(r.group)}</td>`
     + kinds.map((k) => `<td class="r">${n0(r.counts?.[k.key] ?? 0)}</td>`).join('')
     + `<td class="r"><b>${n0(r.total)}</b></td></tr>`
-    + `<tr class="fb"><td colspan="${span}"><b>Action taken:</b> <i>to be recorded</i></td><td class="r"></td></tr>`
-  return `<table><thead><tr>${cols.map((c, i) => `<th${i > 2 ? ' class="r"' : ''}>${esc(c)}</th>`).join('')}</tr></thead><tbody>${off.map(row).join('')}</tbody></table>`
+    + (r.total > 0 ? `<tr class="fb"><td colspan="${span}"><b>Action taken:</b> <i>to be recorded</i></td><td class="r"></td></tr>` : '')
+  return `<div class="compact"><table><thead><tr>${cols.map((c, i) => `<th${i > 2 ? ' class="r"' : ''}>${esc(c)}</th>`).join('')}</tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>`
 }
 
+/** One page body per chunk of units; the last closes with the drivers and the insight. */
 function p3(rep) {
   const s = rep.safety
-  const off = s.offenders ?? []
+  const units = s.byUnit ?? []
   const drivers = s.drivers ?? []
-  return `<h1 class="sm">Top 10 units with most incidents</h1>
-<div class="compact">${offendersTable(rep)}</div>
+  const withAny = units.filter((u) => u.total > 0)
+  const chunks = unitChunks(units)
+  return chunks.map((list, i) => {
+    const last = i === chunks.length - 1
+    const head = i === 0
+      ? `<h1 class="sm">Policy breaches by unit</h1>`
+      : `<h1 class="sm">Policy breaches by unit <span style="font-weight:500;font-size:11pt;color:${P.soft}">continued</span></h1>`
+    if (!last) return `${head}${unitsTable(rep, list)}`
+    const lead = withAny[0]
+    return `${head}${!units.length ? '<p class="none">No unit is on the platform.</p>' : unitsTable(rep, list)}
 ${secTitle('Top 10 drivers', 'the driver the truck had that day')}
 <div class="compact">${table([['Driver'], ['Trucks'], ['Distance, km', 1], ['Incidents', 1], ['Per 1,000 km', 1]],
     drivers.map((d) => [esc(d.driver), esc((d.trucks ?? []).join(', ')), n0(d.km), `<b>${n0(d.total)}</b>`, d.km >= 100 ? n1((d.total / d.km) * 1000) : '–']),
     null, 'No incident was put on a named driver this month.')}</div>
 <p class="note">A rate per 1,000 km is shown only from 100 km driven; below that one incident reads as a high rate.</p>
-${takeaway(off.length
-    ? `These ${countWords(off.length)} units account for ${num(n0(s.offenderTotal))} of the ${num(n0(s.total))} incidents recorded in the period`
-      + `${s.total ? ` (${num(pct(s.offenderTotal / s.total))})` : ''}. ${esc(off[0].plate)} leads the list with ${num(n0(off[0].total))}.`
+${takeaway(lead
+    ? `${num(n0(withAny.length))} of the ${num(n0(units.length))} units recorded at least one policy breach in the period. `
+      + `${esc(lead.plate)} leads with ${num(n0(lead.total))}${s.total ? `, ${num(pct(lead.total / s.total))} of all ${n0(s.total)}` : ''}.`
       + `${drivers[0] ? ` Among drivers, ${esc(drivers[0].driver)} has the most, at ${num(n0(drivers[0].total))}.` : ''}`
-    : 'No unit recorded an incident during the period, so there is no list to act on.')}`
+    : 'No unit recorded a policy breach during the period.')}`
+  })
 }
 
 // ── Page 4: Driver hours ────────────────────────────────────────────────────
@@ -546,13 +576,15 @@ export function monthlyReportHtml(rep, { companyName = 'Samad Resources', logos,
   const main = [
     ['Executive summary', p1],
     ['Safety performance', p2],
-    ['Worst offenders', p3],
+    ['Policy breaches', p3],
     ['Driver hours', p4],
     ['Fleet utilization', p5],
     ['System health', p6],
     ['The month in detail', p7],
   ]
-  const pages = main.map(([section, build], i) => pageHtml({ n: i + 1, total: main.length, section, body: build(rep, ctx), ctx }))
+  // A builder gives one page body, or several (the units list runs on over pages).
+  const bodies = main.flatMap(([section, build]) => [build(rep, ctx)].flat().map((body) => ({ section, body })))
+  const pages = bodies.map(({ section, body }, i) => pageHtml({ n: i + 1, total: bodies.length, section, body, ctx }))
   return {
     reportNo: ctx.reportNo,
     pages: pages.length,

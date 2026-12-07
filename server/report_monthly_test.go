@@ -118,8 +118,13 @@ func TestMonthlyFigures(t *testing.T) {
 	if s.Per1000 == nil || *s.Per1000 < 2.52 || *s.Per1000 > 2.53 {
 		t.Errorf("per 1,000 km: %v", s.Per1000)
 	}
-	if len(s.Offenders) != 2 || s.Offenders[0].Plate != "KDA 001A" || s.Offenders[0].Total != 5 || s.Offenders[0].Driver != "Jane Doe" {
-		t.Errorf("offenders: %+v", s.Offenders)
+	// Every unit, most first, those with none last in plate order.
+	var plates []string
+	for _, u := range s.ByUnit {
+		plates = append(plates, u.Plate)
+	}
+	if strings.Join(plates, ",") != "KDA 001A,KDA 002B,KDA 003C,ZD 4444" || s.ByUnit[0].Total != 5 || s.ByUnit[0].Driver != "Jane Doe" || s.ByUnit[3].Total != 0 {
+		t.Errorf("by unit: %+v", s.ByUnit)
 	}
 	if len(s.Drivers) != 2 || s.Drivers[0].Driver != "Jane Doe" || s.Drivers[0].Total != 3 || s.Drivers[1].Driver != "John Roe" {
 		t.Errorf("drivers: %+v (the placeholder driver is no driver)", s.Drivers)

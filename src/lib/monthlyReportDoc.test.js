@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { monthlyReportHtml, monthOptions, reportNumber, direction, esc } from './monthlyReportDoc'
+import { monthlyReportHtml, monthOptions, reportNumber, direction, esc, unitChunks } from './monthlyReportDoc'
 
 const DAY = 86_400_000
 const nov1 = Date.parse('2026-11-01T00:00:00+03:00')
@@ -33,9 +33,9 @@ function sample(over = {}) {
     safety: {
       kinds, total: 40, units: 5, per1000: 40 / 45.21,
       byGroup: [{ label: 'Truck', km: 45210, units: 5, counts: { overspeed: 30, no_seatbelt: 8, harsh_acceleration: 2 }, total: 40 }],
-      offenders: [{ plate: 'KDA 1', driver: 'Jane Doe', group: 'Truck', km: 9000, counts: { overspeed: 20 }, total: 20 }],
+      byUnit: [{ plate: 'KDA 1', driver: 'Jane Doe', group: 'Truck', km: 9000, counts: { overspeed: 20 }, total: 20 },
+        { plate: 'KDA 2', driver: '', group: 'Truck', km: 100, counts: {}, total: 0 }],
       drivers: [{ driver: 'Jane Doe', trucks: ['KDA 1'], km: 9000, counts: { overspeed: 20 }, total: 20 }],
-      offenderTotal: 20,
     },
     hours: {
       total: 6, drivers: 2,
@@ -56,7 +56,7 @@ describe('the monthly report pages', () => {
   it('has Rai Track\'s pages, on Samad\'s letterhead, without fuel or weighbridge', () => {
     expect(doc.pages).toBe(7)
     expect((doc.html.match(/class="page"/g) ?? []).length).toBe(7)
-    for (const s of ['Executive summary', 'Safety performance', 'Worst offenders', 'Driver hours', 'Fleet utilization', 'System health', 'The month in detail']) {
+    for (const s of ['Executive summary', 'Safety performance', 'Policy breaches', 'Driver hours', 'Fleet utilization', 'System health', 'The month in detail']) {
       expect(doc.html).toContain(`<span class="sec">${s}</span>`)
     }
     expect(doc.html).not.toMatch(/weighbridge|fuel theft|litres/i)
@@ -88,7 +88,7 @@ describe('the monthly report pages', () => {
 
   it('reads a quiet month without breaking', () => {
     const quiet = sample({
-      safety: { kinds: kinds.map((k) => ({ ...k, total: 0, units: 0, weeks: [0, 0, 0, 0] })), total: 0, units: 0, per1000: 0, byGroup: [], offenders: [], drivers: [], offenderTotal: 0 },
+      safety: { kinds: kinds.map((k) => ({ ...k, total: 0, units: 0, weeks: [0, 0, 0, 0] })), total: 0, units: 0, per1000: 0, byGroup: [], byUnit: [], drivers: [] },
       hours: { total: 0, drivers: 0, byRule: [], top: [], weeks: [0, 0, 0, 0] },
       reviews: { incidents: 0, escalated: 0, dismissed: 0, unreviewed: 0 },
       health: { ...sample().health, offline: 0, offlineList: [], cameraCovered: 0 },
@@ -99,6 +99,29 @@ describe('the monthly report pages', () => {
     expect(q.html).toContain('No driver-hours rule was breached during the period.')
     expect(q.html).not.toContain('NaN')
     expect(q.html).not.toContain('undefined')
+  })
+
+  it('lists every unit, an action line only where there were breaches', () => {
+    expect(doc.html).toContain('<h1 class="sm">Policy breaches by unit</h1>')
+    expect(doc.html).toContain('<td>KDA 2</td>')
+    expect((doc.html.match(/Action taken:/g) ?? []).length).toBe(1)
+    expect(doc.html).toContain('<span class="num">1</span> of the <span class="num">2</span> units recorded at least one policy breach')
+  })
+
+  it('runs a long list of units on over more pages, the drivers closing the last', () => {
+    const unit = (i, total) => ({ plate: `KDA ${i}`, driver: 'X', group: 'Truck', km: 10, counts: { overspeed: total }, total })
+    const many = Array.from({ length: 60 }, (_, i) => unit(i, i < 40 ? 60 - i : 0))
+    const r = sample()
+    const big = monthlyReportHtml({ ...r, safety: { ...r.safety, byUnit: many } }, { logos })
+    const chunks = unitChunks(many)
+    expect(chunks.flat()).toHaveLength(60)
+    expect(chunks.length).toBeGreaterThan(1)
+    expect(big.pages).toBe(6 + chunks.length)
+    expect((big.html.match(/Policy breaches by unit <span/g) ?? []).length).toBe(chunks.length - 1)
+    expect((big.html.match(/Top 10 drivers/g) ?? []).length).toBe(1)
+    expect(big.html).toContain(`Page ${big.pages} of ${big.pages}`)
+    // a few units: one page
+    expect(unitChunks(many.slice(0, 8))).toHaveLength(1)
   })
 
   it('never prints NaN or undefined', () => {
