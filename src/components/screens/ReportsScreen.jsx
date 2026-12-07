@@ -17,6 +17,9 @@
 //   Reefer (Maersk)  the daily reefer consignment sheet sent to Maersk
 //                    (operator, 2026-11-10), from the register staff keep
 //                    under its Consignments view (ConsignmentsPanel)
+//   Monthly Report   Rai Track's executive monthly report, on Samad's
+//                    letterhead (operator, 2026-12-07); a page of its own
+//                    (MonthlyReport), which lays out and draws its own PDF
 //
 // The server builds the report as a document (api/reportDocs); Edit opens it
 // in a form; the preview is the server's own drawing of the pages, so what is
@@ -30,6 +33,7 @@ import { presetsFor, presetRange, SHIFTS, currentShift, shiftRange, periodWords,
 import EmptyNote from '../shared/EmptyNote'
 import ReportEditor from './ReportEditor'
 import ConsignmentsPanel from './ConsignmentsPanel'
+import MonthlyReport from './MonthlyReport'
 import '../body/SensorPanel.scss'
 import './SystemScreen.scss'
 import './ReportsScreen.scss'
@@ -41,6 +45,7 @@ const TABS = [
   { key: 'movements', label: 'Movements' },
   { key: 'shift',     label: 'End of Shift' },
   { key: 'weekly',    label: 'Weekly Incidents' },
+  { key: 'monthly',   label: 'Monthly Report' },
   { key: 'reefer',    label: 'Reefer (Maersk)' },
 ]
 
@@ -113,6 +118,8 @@ export default function ReportsScreen() {
   const [saveError, setSaveError] = useState(null)
   const [reeferView, setReeferView] = useState('register') // 'register' | 'report'
   const register = tab === 'reefer' && reeferView === 'register'
+  // The Monthly report is a page of its own: none of the server documents below.
+  const monthly = tab === 'monthly'
 
   const range = useMemo(() => {
     if (preset === 'custom') return { from: fromInput(custom.from), to: Math.min(fromInput(custom.to), stamp) }
@@ -125,7 +132,7 @@ export default function ReportsScreen() {
     ? { from: fromInput(custom.from), to: Math.min(fromInput(custom.to), stamp) }
     : range), [shiftCustom, custom, stamp, range])
 
-  const problem = tab === 'weekly' || tab === 'reefer' || (tab === 'shift' && !shiftCustom) ? null
+  const problem = monthly || tab === 'weekly' || tab === 'reefer' || (tab === 'shift' && !shiftCustom) ? null
     : !Number.isFinite(period.from) || !Number.isFinite(period.to) ? 'Pick a start and an end.'
       : period.from >= period.to ? 'The period must start before it ends.'
         : period.to - period.from > MAX_DAYS * DAY ? `A report covers ${MAX_DAYS} days at most.`
@@ -140,7 +147,7 @@ export default function ReportsScreen() {
   const docQ = useQuery({
     queryKey: docKey,
     queryFn: ({ signal }) => loadReportDoc({ kind: tab, from: period.from, to: period.to, day: shift.day, shift: shift.shift, weeks, week, signal }),
-    enabled: !problem && !register,
+    enabled: !problem && !register && !monthly,
     placeholderData: keepPreviousData,
     retry: 1,
     staleTime: Infinity,          // a report is remade only when asked (Refresh, a new period)
@@ -221,6 +228,7 @@ export default function ReportsScreen() {
       </div>
 
       <div className="sp4-body">
+        {monthly ? <MonthlyReport onLiveMap={() => setDesktopActiveTab('fleet')} /> : <>
         <header className="rpt-head" data-tour="page-toolbar">
           <div className="rpt-pick">
             {tab === 'reefer' ? (
@@ -370,6 +378,7 @@ export default function ReportsScreen() {
             </div>
           </div>
         )}
+        </>}
       </div>
     </div>
   )

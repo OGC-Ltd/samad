@@ -152,6 +152,8 @@ func routes(s *Server, a *Auth) http.Handler {
 	// The Reports page: movements, policy breaches, end of shift (reports.go).
 	in.Handle("/reports/fleet", unitsVisible(needFunc(s.reportFleet, "telemetry:read"))).Methods("GET")
 	in.Handle("/reports/{kind:breaches|conduct|movements|shift|weekly|reefer}/document", unitsVisible(needFunc(s.reportDocument, "telemetry:read"))).Methods("GET")
+	// The Monthly report's figures; the page lays them out (report_monthly.go).
+	in.Handle("/reports/monthly/figures", unitsVisible(needFunc(s.reportMonthly, "telemetry:read"))).Methods("GET")
 	// Reefer consignments for Maersk: anyone who sees reports reads them; the
 	// operations roles keep them (consignments.go).
 	in.Handle("/reports/consignments", unitsVisible(needFunc(s.listConsignments, "telemetry:read"))).Methods("GET")

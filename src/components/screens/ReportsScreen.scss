@@ -123,7 +123,7 @@
     font-weight: 600;
   }
 
-  input {
+  input, select {
     height: 32px;
     padding: 0 10px;
     border-radius: 6px;
@@ -135,10 +135,10 @@
     font-variant-numeric: tabular-nums;
     color-scheme: dark;
   }
-  input:hover { border-color: var(--sp4-field-line); }
-  input:focus-visible { outline: 2px solid var(--sp4-accent); outline-offset: -1px; }
+  input:hover, select:hover { border-color: var(--sp4-field-line); }
+  input:focus-visible, select:focus-visible { outline: 2px solid var(--sp4-accent); outline-offset: -1px; }
 }
-.app--light .rpt-field input { color-scheme: light; }
+.app--light .rpt-field input, .app--light .rpt-field select { color-scheme: light; }
 
 // One button recipe: outlined, quiet (no edge) or the one filled action.
 .rpt-btn {
@@ -395,3 +395,15 @@
 }
 .red-add { align-self: flex-start; margin-top: 6px; }
 .red-adds { display: flex; gap: 8px; flex-wrap: wrap; }
+
+// ── the Monthly report (MonthlyReport.jsx): the pages are the report's own
+// HTML, shown in a frame, as the PDF is drawn from it ─────────────────────
+.mrp-frame {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #8a8f96;
+  &--stale { opacity: 0.55; }
+}
