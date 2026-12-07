@@ -108,6 +108,12 @@ export default function MonthlyReport({ onLiveMap }) {
         <EmptyNote icon="ti-calendar-stats" tone="info" title="Pick a Month and Run the Report">
           The monthly report for senior readers: incidents, driver hours, fleet use and system health. The server keeps the last 30 days of records, so an earlier month is counted from the first day still kept.
         </EmptyNote>
+      ) : q.isError && !doc && /^No records are kept/.test(q.error?.message ?? '') ? (
+        // Not a fault: the month is older than what the server keeps.
+        <EmptyNote icon="ti-calendar-off" tone="info" title="Nothing Kept for That Month"
+                   action={run.month !== months[0].key ? { label: `Run ${months[0].label}`, onClick: () => { setMonth(months[0].key); setRun({ month: months[0].key, at: Date.now() }) } } : null}>
+          {q.error.message}
+        </EmptyNote>
       ) : q.isError && !doc ? (
         <EmptyNote icon="ti-alert-triangle" tone="error" title="The Report Could Not Be Made"
                    action={{ label: 'Try again', onClick: () => q.refetch() }}>
