@@ -42,6 +42,7 @@ function sample(over = {}) {
       byRule: [{ key: 'working_hours_day', label: 'Over 8 h work in a day', count: 4 }, { key: 'daily_rest', label: 'Daily rest too short', count: 1 }, { key: 'weekly_rest', label: 'No 24 h weekly rest', count: 1 }],
       top: [{ driver: 'Jane Doe', trucks: ['KDA 1'], count: 4 }, { driver: '', trucks: ['KDA 2'], count: 2 }],
       weeks: [0, 2, 3, 1],
+      driversDriving: 20, driversCompliant: 15, driverDays: 300, daysCompliant: 294,
     },
     reviews: { incidents: 40, escalated: 3, dismissed: 5, unreviewed: 32 },
     health: { at: Date.parse('2026-12-07T09:30:00+03:00'), units: 12, online: 9, offline: 3, offlineList: [{ plate: 'ZD 1', group: 'Trailer', last: 0 }], cameraCovered: 4, cameraUnits: 2, untracked: 1 },
@@ -108,6 +109,17 @@ describe('the monthly report pages', () => {
     expect(doc.html).toContain('<span class="num">1</span> of the <span class="num">2</span> units recorded at least one policy breach')
   })
 
+  it('closes the units with driving-hours compliance, as rings and a pie', () => {
+    expect(doc.html).not.toContain('Top 10 drivers')
+    expect(doc.html).toContain('Drivers within the rules')
+    expect(doc.html).toContain('15 of 20 who drove')
+    expect(doc.html).toContain('294 of 300 driver-days')
+    // the pie: work hours 4 of 6, rest 2
+    expect(doc.html).toContain('Work hours<b>4 · 67%</b>')
+    expect(doc.html).toContain('Rest<b>2 · 33%</b>')
+    expect(doc.html).toContain('<b>75% of the 20 drivers</b> who drove kept within the rules')
+  })
+
   it('runs a long list of units on over more pages, the drivers closing the last', () => {
     const unit = (i, total) => ({ plate: `KDA ${i}`, driver: 'X', group: 'Truck', km: 10, counts: { overspeed: total }, total })
     const many = Array.from({ length: 60 }, (_, i) => unit(i, i < 40 ? 60 - i : 0))
@@ -118,7 +130,8 @@ describe('the monthly report pages', () => {
     expect(chunks.length).toBeGreaterThan(1)
     expect(big.pages).toBe(6 + chunks.length)
     expect((big.html.match(/Policy breaches by unit <span/g) ?? []).length).toBe(chunks.length - 1)
-    expect((big.html.match(/Top 10 drivers/g) ?? []).length).toBe(1)
+    expect((big.html.match(/Driving hours compliance/g) ?? []).length).toBe(1)
+    expect(big.html).not.toContain('Top 10 drivers')
     expect(big.html).toContain(`Page ${big.pages} of ${big.pages}`)
     // a few units: one page
     expect(unitChunks(many.slice(0, 8))).toHaveLength(1)

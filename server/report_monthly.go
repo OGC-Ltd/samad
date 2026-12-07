@@ -174,6 +174,16 @@ type monthHours struct {
 	ByRule  []monthRule        `json:"byRule"`
 	Top     []monthHoursDriver `json:"top"`
 	Weeks   []int              `json:"weeks"`
+	// Compliance (operator, 2026-12-07: "insights on compliance in terms of
+	// driving hours"): named drivers who drove (moved at least movedKm on a
+	// day), and how many had no breach; their driving days, and how many
+	// had none. A breach on a day the tallies do not show them driving is
+	// still a breach, but cannot make a day non-compliant that was never
+	// counted, so each share stays within 100%.
+	DriversDriving   int `json:"driversDriving"`
+	DriversCompliant int `json:"driversCompliant"`
+	DriverDays       int `json:"driverDays"`
+	DaysCompliant    int `json:"daysCompliant"`
 }
 
 type monthReviews struct {
@@ -506,16 +516,25 @@ func buildMonthly(in monthIn) monthRep {
 	}
 	rep.Reviews.Incidents = rep.Safety.Total
 	rep.Health.CameraUnits = len(cameraUnits)
-	// A driver's km: the days they had each truck.
+	// A driver's km: the days they had each truck. And who drove on which
+	// days, for driving-hours compliance.
+	driving := map[string]bool{}    // driverKey
+	drivingDay := map[string]bool{} // driverKey|day
 	for day, m := range in.Days {
 		if day < firstKey || day > endKey || !strings.HasPrefix(day, in.Key) {
 			continue
 		}
 		for id, st := range m {
-			if name := dayDriver[day][id]; name != "" && st.Km > 0 {
-				if d := drivers[driverKey(name)]; d != nil {
-					d.km += st.Km
-				}
+			name := dayDriver[day][id]
+			if name == "" || st.Km <= 0 {
+				continue
+			}
+			if d := drivers[driverKey(name)]; d != nil {
+				d.km += st.Km
+			}
+			if st.Km >= movedKm {
+				driving[driverKey(name)] = true
+				drivingDay[driverKey(name)+"|"+day] = true
 			}
 		}
 	}
@@ -634,6 +653,7 @@ func buildMonthly(in monthIn) monthRep {
 	rep.Hours.Weeks = make([]int, 4)
 	byRule := map[string]int{}
 	hoursBy := map[string]*monthHoursDriver{}
+	breached, breachedDay := map[string]bool{}, map[string]bool{}
 	for _, e := range in.Hours {
 		at, ok := inMonth(e)
 		if !ok {
@@ -653,6 +673,9 @@ func buildMonthly(in monthIn) monthRep {
 		key := driverKey(name)
 		if key == "" {
 			key = "truck:" + plate
+		} else {
+			breached[key] = true
+			breachedDay[key+"|"+fleetDay(at)] = true
 		}
 		d := hoursBy[key]
 		if d == nil {
@@ -663,6 +686,17 @@ func buildMonthly(in monthIn) monthRep {
 			d.Trucks = append(d.Trucks, plate)
 		}
 		d.Count++
+	}
+	rep.Hours.DriversDriving, rep.Hours.DriverDays = len(driving), len(drivingDay)
+	for k := range driving {
+		if !breached[k] {
+			rep.Hours.DriversCompliant++
+		}
+	}
+	for k := range drivingDay {
+		if !breachedDay[k] {
+			rep.Hours.DaysCompliant++
+		}
 	}
 	for _, r := range hoursRules {
 		rep.Hours.ByRule = append(rep.Hours.ByRule, monthRule{Key: r.Value, Label: r.Label, Count: byRule[r.Value]})

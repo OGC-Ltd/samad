@@ -137,6 +137,11 @@ func TestMonthlyFigures(t *testing.T) {
 	if h.Total != 3 || h.Drivers != 1 || h.Top[0].Driver != "Jane Doe" || h.Top[0].Count != 2 {
 		t.Errorf("hours: %+v", h)
 	}
+	// Jane drove 8–29 Nov (22 days) and John the 30th: two drivers, 23
+	// driving days; Jane breached on the 10th and the 24th, John never.
+	if h.DriversDriving != 2 || h.DriversCompliant != 1 || h.DriverDays != 23 || h.DaysCompliant != 21 {
+		t.Errorf("compliance: drivers %d/%d, days %d/%d", h.DriversCompliant, h.DriversDriving, h.DaysCompliant, h.DriverDays)
+	}
 	if h.ByRule[0].Key != ruleWorkDay || h.ByRule[0].Count != 1 {
 		t.Errorf("by rule: %+v", h.ByRule)
 	}

@@ -131,6 +131,11 @@ tr.all td { font-weight:700; background:#f4f6f9 }
 .row .fl { height:100%; border-radius:.8mm }
 .row .vl { width:24mm; text-align:right; font-weight:700; color:${P.navy}; flex:none }
 .rings { display:flex; justify-content:space-around; align-items:flex-start }
+.pie { display:flex; align-items:center; gap:3mm }
+.pie .legend { display:flex; flex-direction:column; gap:1mm }
+.pie .pl { display:flex; align-items:center; gap:1.4mm; font-size:7.4pt; color:${P.mut}; font-weight:600; white-space:nowrap }
+.pie .pl i { width:2.4mm; height:2.4mm; border-radius:.4mm; flex:none }
+.pie .pl b { color:${P.navy}; margin-left:1mm }
 .ring { text-align:center } .ring .rl { font-size:7.3pt; font-weight:700; color:${P.mut}; text-transform:uppercase; margin-top:1.2mm; line-height:1.35 }
 .ring .rl span { font-weight:400; font-size:7.6pt; color:${P.soft}; text-transform:none }
 .two { display:grid; grid-template-columns:1fr 1fr; gap:4mm; align-items:start }
@@ -373,12 +378,14 @@ ${takeaway(s.total === 0
  * Every unit and its recorded breaches, most first, those with none last (operator, 2026-12-07:
  * "since the units are few … all units and their recorded policy breaches"). A unit with
  * breaches keeps Rai Track's line for what was done about it. The list runs on over as many
- * pages as it needs, the top drivers closing the last one.
+ * pages as it needs; the last closes with driving-hours compliance (operator, 2026-12-07: "no need
+ * of top 10 drivers as they will be listed in the other table … insights on compliance in terms of
+ * driving hours, we can use pies and charts").
  */
 const UNIT_ROW_MM = 10     // a unit with breaches: its row and its action line
 const CLEAN_ROW_MM = 5.2   // a unit with none: one row
 const PAGE_ROWS_MM = 220   // a page of units alone
-const LAST_ROWS_MM = 115   // the last page, which also carries the drivers and the insight
+const LAST_ROWS_MM = 140   // the last page, which also carries the compliance charts and the insight
 
 /** The units, cut into pages by the room their rows take. */
 export function unitChunks(units) {
@@ -389,7 +396,7 @@ export function unitChunks(units) {
     if (h + hu > PAGE_ROWS_MM && cur.length) { chunks.push(cur); cur = []; h = 0 }
     cur.push(u); h += hu
   }
-  // The last page must leave room for the drivers: when it does not, the drivers get a page of their own.
+  // The last page must leave room for the compliance charts: when it does not, they get a page of their own.
   if (h > LAST_ROWS_MM) { chunks.push(cur); cur = [] }
   chunks.push(cur)
   return chunks
@@ -407,11 +414,55 @@ function unitsTable(rep, list) {
   return `<div class="compact"><table><thead><tr>${cols.map((c, i) => `<th${i > 2 ? ' class="r"' : ''}>${esc(c)}</th>`).join('')}</tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>`
 }
 
-/** One page body per chunk of units; the last closes with the drivers and the insight. */
+/** The driving-hours rules in four kinds, for the pie. */
+const RULE_KINDS = [
+  { label: 'Work hours', colour: P.navy, keys: ['working_hours_day', 'working_hours_week', 'overtime_day', 'overtime_week'] },
+  { label: 'Driving time', colour: P.red, keys: ['driving_time_day', 'driving_time_week'] },
+  { label: 'Breaks', colour: P.amber, keys: ['no_break'] },
+  { label: 'Rest', colour: P.teal, keys: ['daily_rest', 'weekly_rest'] },
+]
+
+/** A pie (as a donut, SVG, so the PDF draws it the same), its legend beside it. parts: [{ label, value, colour }]. */
+export function pie(parts, centre = '') {
+  const total = parts.reduce((t, p) => t + (Number(p.value) || 0), 0)
+  const r = 11; const circ = 2 * Math.PI * r
+  let at = 0
+  const segs = total ? parts.filter((p) => p.value > 0).map((p) => {
+    const len = (p.value / total) * circ
+    const seg = `<circle cx="15" cy="15" r="${r}" fill="none" stroke="${p.colour}" stroke-width="5" stroke-dasharray="${len.toFixed(2)} ${(circ - len).toFixed(2)}" stroke-dashoffset="${(-at).toFixed(2)}" transform="rotate(-90 15 15)"/>`
+    at += len
+    return seg
+  }).join('') : ''
+  const legend = parts.map((p) => `<div class="pl"><i style="background:${p.colour}"></i>${esc(p.label)}<b>${n0(p.value)}${total ? ` · ${pct(p.value / total)}` : ''}</b></div>`).join('')
+  return `<div class="pie"><svg width="80" height="80" viewBox="0 0 30 30"><circle cx="15" cy="15" r="${r}" fill="none" stroke="${P.track}" stroke-width="5"/>${segs}
+<text x="15" y="16.6" text-anchor="middle" font-size="6" font-weight="700" fill="${P.navy}">${esc(centre)}</text></svg><div class="legend">${legend}</div></div>`
+}
+
+/** Driving-hours compliance: who and which days kept to the rules, and what the breaches were. */
+function hoursCompliance(rep) {
+  const h = rep.hours
+  const byRule = Object.fromEntries((h.byRule ?? []).map((r) => [r.key, r.count]))
+  const kinds = RULE_KINDS.map((k) => ({ label: k.label, colour: k.colour, value: k.keys.reduce((t, key) => t + (byRule[key] ?? 0), 0) }))
+  return `${secTitle('Driving hours compliance', h.total ? `${n0(h.total)} hours ${plural(h.total, 'breach', 'breaches')} this period` : '')}
+<div class="chart"><div class="rings">
+${ring(h.driversDriving ? h.driversCompliant / h.driversDriving : null, P.teal, 'Drivers within the rules', `${n0(h.driversCompliant)} of ${n0(h.driversDriving)} who drove`)}
+${ring(h.driverDays ? h.daysCompliant / h.driverDays : null, P.navy, 'Driving days within the rules', `${n0(h.daysCompliant)} of ${n0(h.driverDays)} driver-days`)}
+${h.total ? pie(kinds, n0(h.total)) : '<p class="none">No hours rule was breached.</p>'}
+</div></div>
+<p class="note">A driver counts once they drove at least 1 km on a day with their name on the truck; a day with no driver named is not counted. The rules are on the Driver hours page.</p>`
+}
+
+/** The compliance figures in one sentence, for the insight. */
+function complianceWords(h) {
+  if (!h.driversDriving) return h.total ? `${n0(h.total)} driving-hours ${plural(h.total, 'breach was', 'breaches were')} raised, but no named driver is on the day tallies to measure compliance against.` : ''
+  const share = h.driversCompliant / h.driversDriving
+  return `On driving hours, <b>${pct(share)} of the ${n0(h.driversDriving)} drivers</b> who drove kept within the rules all period, and ${pct(h.driverDays ? h.daysCompliant / h.driverDays : null)} of their driving days had no breach.`
+}
+
+/** One page body per chunk of units; the last closes with driving-hours compliance and the insight. */
 function p3(rep) {
   const s = rep.safety
   const units = s.byUnit ?? []
-  const drivers = s.drivers ?? []
   const withAny = units.filter((u) => u.total > 0)
   const chunks = unitChunks(units)
   return chunks.map((list, i) => {
@@ -422,16 +473,11 @@ function p3(rep) {
     if (!last) return `${head}${unitsTable(rep, list)}`
     const lead = withAny[0]
     return `${head}${!units.length ? '<p class="none">No unit is on the platform.</p>' : unitsTable(rep, list)}
-${secTitle('Top 10 drivers', 'the driver the truck had that day')}
-<div class="compact">${table([['Driver'], ['Trucks'], ['Distance, km', 1], ['Incidents', 1], ['Per 1,000 km', 1]],
-    drivers.map((d) => [esc(d.driver), esc((d.trucks ?? []).join(', ')), n0(d.km), `<b>${n0(d.total)}</b>`, d.km >= 100 ? n1((d.total / d.km) * 1000) : '–']),
-    null, 'No incident was put on a named driver this month.')}</div>
-<p class="note">A rate per 1,000 km is shown only from 100 km driven; below that one incident reads as a high rate.</p>
-${takeaway(lead
-    ? `${num(n0(withAny.length))} of the ${num(n0(units.length))} units recorded at least one policy breach in the period. `
+${hoursCompliance(rep)}
+${takeaway(`${lead
+    ? `${num(n0(withAny.length))} of the ${num(n0(units.length))} units recorded at least one policy breach in the period; `
       + `${esc(lead.plate)} leads with ${num(n0(lead.total))}${s.total ? `, ${num(pct(lead.total / s.total))} of all ${n0(s.total)}` : ''}.`
-      + `${drivers[0] ? ` Among drivers, ${esc(drivers[0].driver)} has the most, at ${num(n0(drivers[0].total))}.` : ''}`
-    : 'No unit recorded a policy breach during the period.')}`
+    : 'No unit recorded a policy breach during the period.'} ${complianceWords(rep.hours)}`)}`
   })
 }
 
