@@ -236,7 +236,7 @@ const kindsOf = (rep) => rep.safety.kinds ?? []
 // ── Page 1: Executive summary ───────────────────────────────────────────────
 
 function overview(rep) {
-  const u = rep.use; const s = rep.safety; const h = rep.hours; const hl = rep.health
+  const u = rep.use; const s = rep.safety; const h = rep.hours
   const out = []
   // 1 ── the fleet in service and the distance it covered
   out.push(`During the period, ${num(n0(u.reporting))} of the ${num(n0(u.units))} units on the platform sent data, `
@@ -261,12 +261,9 @@ function overview(rep) {
       + `The most common was ${esc(rules[0].label.toLowerCase())} (${num(n0(rules[0].count))}).`
     : 'No driver-hours rule was breached during the period.')
 
-  // 4 ── trackers and cameras, as at the run
-  out.push(`As at ${esc(stampWords(hl.at))}, ${num(n0(hl.online))} of the ${num(n0(hl.units))} units were reporting and ${num(n0(hl.offline))} ${hl.offline === 1 ? 'was' : 'were'} offline. `
-    + `${hl.cameraCovered ? `Cameras were covered ${num(n0(hl.cameraCovered))} ${plural(hl.cameraCovered, 'time')} on ${num(n0(hl.cameraUnits))} ${plural(hl.cameraUnits, 'unit')} during the period.` : 'No camera was reported covered during the period.'}`
-    + `${hl.untracked ? ` ${num(n0(hl.untracked))} roster ${plural(hl.untracked, 'truck')} ${hl.untracked === 1 ? 'is' : 'are'} not on the platform at all.` : ''}`)
-
-  const heads = ['Overall', 'Incidents', 'Driver hours', 'Tracking system and hardware']
+  // No "Tracking system and hardware" paragraph: its trackers were those online when the report
+  // was run, not the month's, and read as confusing (operator, 2026-12-08).
+  const heads = ['Overall', 'Incidents', 'Driver hours']
   return `<div class="story-grid">${out.map((html, i) => `<article class="story-card"><div class="hd">${esc(heads[i])}</div><div class="bd">${html}</div></article>`).join('')}</div>`
 }
 
