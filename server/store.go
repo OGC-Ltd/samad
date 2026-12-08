@@ -338,8 +338,28 @@ func (s *Store) Cursor() string {
 	return s.p.Cursor
 }
 
+// hiddenTypes are partner event types kept in the store but never shown:
+// not on any page, count, pop-up or report (operator, 2026-12-08: the lane
+// departure alarms are mostly false). Delete a line to show that type again,
+// its history included.
+var hiddenTypes = map[string]bool{
+	"lane_departure": true,
+}
+
+// shown leaves out the hidden types.
+func shown(list []PEvent) []PEvent {
+	out := make([]PEvent, 0, len(list))
+	for _, e := range list {
+		if !hiddenTypes[e.Type] {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 // AddEvents stores new events and the cursor after them, and returns the
-// ones not seen before (a replayed cursor repeats events; event_id dedupes).
+// ones not seen before (a replayed cursor repeats events; event_id dedupes),
+// less the hidden types.
 func (s *Store) AddEvents(list []PEvent, cursor string) []PEvent {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -356,7 +376,7 @@ func (s *Store) AddEvents(list []PEvent, cursor string) []PEvent {
 		s.p.Cursor = cursor
 	}
 	s.dirty = true
-	return fresh
+	return shown(fresh)
 }
 
 // Prune drops events and day tallies older than the keep window.
@@ -388,11 +408,11 @@ func (s *Store) Prune(now time.Time) {
 	s.dirty = true
 }
 
-// Events returns a copy of every stored event.
+// Events returns a copy of every stored event but the hidden types.
 func (s *Store) Events() []PEvent {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return append([]PEvent(nil), s.p.Events...)
+	return shown(s.p.Events)
 }
 
 func (s *Store) Decisions(id string) []Decision {

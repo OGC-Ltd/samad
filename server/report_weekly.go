@@ -217,7 +217,7 @@ func (s *Store) archiveWeeks(now, floor time.Time) {
 		if w.Before(floor) {
 			continue // its first days are already gone
 		}
-		t := tallyWeek(w, firstAt, s.p.Events, days, s.vehicles)
+		t := tallyWeek(w, firstAt, shown(s.p.Events), days, s.vehicles)
 		if w.Before(firstAt) {
 			t.Since = first
 		}
@@ -248,7 +248,7 @@ func (s *Store) weekSource(now time.Time) weekSource {
 	defer s.mu.RUnlock()
 	ws := weekSource{
 		kept:     make(map[string]*WeekTally, len(s.p.Weeks)),
-		events:   append([]PEvent(nil), s.p.Events...),
+		events:   shown(s.p.Events),
 		days:     s.daysCopy(),
 		vehicles: make(map[int]PVehicle, len(s.vehicles)),
 		cover:    now.Add(-keepEventsFor),
