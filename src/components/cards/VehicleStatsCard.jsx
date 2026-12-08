@@ -134,6 +134,10 @@ function fmtClock(ms, relativeTo) {
   return days === 0 ? hhmm : `${hhmm} ${days > 0 ? "+" : "−"}${Math.abs(days)}d`;
 }
 
+// Burn rate and fuel level on the card: off until Samad has fuel data (operator,
+// 2026-12-08: "temporarily ... when we get data we will put them back").
+const SHOW_FUEL = false;
+
 // "1d 3h" / "2h 14m" / "34m" / "under a minute" — how long a parked vehicle
 // has been stationary (now − last moving telemetry ping).
 function fmtDuration(ms) {
@@ -599,18 +603,24 @@ export default function VehicleStatsCard({ vehicle, withDay = false, onAlertClic
             subColor={engineOn && vehicle.speed > (vehicle.speedLimit ?? 80)
               ? "var(--accent-warn)" : undefined}
           />
+          {/* The partner sends no odometer and no engine-hours meter, so these
+              read today's readings (operator, 2026-12-08): MILEAGE is the
+              distance covered today, ENGINE HRS the time it has been moving. */}
           <Tile
             label="MILEAGE"
-            value={vehicle.odometerKm != null ? Math.round(vehicle.odometerKm).toLocaleString() : "-"}
-            unit={vehicle.odometerKm != null ? " km" : ""}
-            sub="total distance"
+            value={outboundKm != null ? outboundKm.toFixed(outboundKm < 100 ? 1 : 0) : dayPending ? "…" : "-"}
+            unit={outboundKm != null ? " km" : ""}
+            sub="today"
           />
           <Tile
             label="ENGINE HRS"
-            value={vehicle.engineHours != null ? Math.round(vehicle.engineHours).toLocaleString() : "-"}
-            unit={vehicle.engineHours != null ? " h" : ""}
-            sub="total run time"
+            value={journey ? (journey.movingMin >= 1 ? fmtDuration(journey.movingMin * 60_000) : "0m") : dayPending ? "…" : "-"}
+            sub="moving today"
           />
+          {/* Burn rate and fuel level are hidden until Samad has fuel data
+              (operator, 2026-12-08: "temporarily ... when we get data we will
+              put them back"): set SHOW_FUEL to true to bring both back. */}
+          {SHOW_FUEL && <>
           {/* Litres per engine hour today, with litres per km once it has
               driven far enough to say (lib/vehicleDay burnRate): always L/h or
               L/km. A unit the FactorySuite register rates is read on the
@@ -638,6 +648,7 @@ export default function VehicleStatsCard({ vehicle, withDay = false, onAlertClic
                 : dayPending ? "reading today…" : "not enough today"}
             />
           )}
+          </>}
           {/* Only once RaiFactorySuite has sent a serial for the unit
               (operator, 28 Sep: "remove the seal serial, this is to be
               dynamically populated when a webhook from FactorySuite sends us a
@@ -653,8 +664,8 @@ export default function VehicleStatsCard({ vehicle, withDay = false, onAlertClic
           )}
         </div>
 
-        {/* ── Fuel bar ── */}
-        <div className="vt-bar-section">
+        {/* ── Fuel bar ── (hidden with the burn rate until there is fuel data) */}
+        {SHOW_FUEL && <div className="vt-bar-section">
           <div className="vt-bar-hdr">
             <span className="vt-bar-lbl">FUEL LEVEL</span>
             <span className="vt-bar-amt" style={{ color: fuelColor }}>
@@ -668,7 +679,7 @@ export default function VehicleStatsCard({ vehicle, withDay = false, onAlertClic
             </span>
           </div>
           <Bar pct={vehicle.fuelLevel != null ? fuel : 0} color={fuelColor} />
-        </div>
+        </div>}
 
         {/* ── Payload bar (carriers only) ── */}
         {hasPayload && (

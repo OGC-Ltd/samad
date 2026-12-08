@@ -169,10 +169,11 @@ describe('journeySoFar', () => {
     const j = journeySoFar(pings);
     expect(j.start).toEqual({ t: FROM + 3 * MIN, lat: pings[3].lat, lng: 36 });
     expect(j.km).toBeCloseTo(0.78, 1);   // 7 hops of 0.001°
+    expect(j.movingMin).toBeGreaterThan(0); // the time it has been moving
   });
 
   it('has no start and no distance on a day the unit stood still', () => {
-    expect(journeySoFar(day(Array(6).fill(100), { speed: 0 }))).toEqual({ start: null, km: 0, burn: null });
+    expect(journeySoFar(day(Array(6).fill(100), { speed: 0 }))).toEqual({ start: null, km: 0, burn: null, movingMin: 0 });
   });
 });
 
