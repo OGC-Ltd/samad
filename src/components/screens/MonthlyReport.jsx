@@ -84,7 +84,6 @@ export default function MonthlyReport({ onLiveMap }) {
               <div className="rpt-fig"><dt>Hours breaches</dt><dd>{q.data.hours.total}</dd></div>
               <div className="rpt-fig"><dt>Units</dt><dd>{q.data.use.units}</dd></div>
             </dl>
-            {p.countedFrom > 0 && <span className="rpt-quiet">Counted from {new Date(p.countedFrom + 3 * 3600e3).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}</span>}
             {stale && <span className="rpt-edited">Another month is picked: Run report to show it</span>}
           </div>
           <div className="rpt-actions">
@@ -106,13 +105,14 @@ export default function MonthlyReport({ onLiveMap }) {
 
       {!run ? (
         <EmptyNote icon="ti-calendar-stats" tone="info" title="Pick a Month and Run the Report">
-          The monthly report for senior readers: incidents, driver hours, fleet use and system health. The server keeps the last 30 days of records, so an earlier month is counted from the first day still kept.
+          The monthly report for senior readers: incidents, driver hours, fleet use and system health.
         </EmptyNote>
       ) : q.isError && !doc && /^No records are kept/.test(q.error?.message ?? '') ? (
-        // Not a fault: the month is older than what the server keeps.
-        <EmptyNote icon="ti-calendar-off" tone="info" title="Nothing Kept for That Month"
+        // Not a fault: the month is older than what the server keeps. Said plainly, without the
+        // server's own words about how long it keeps records (operator, 2026-12-08).
+        <EmptyNote icon="ti-calendar-off" tone="info" title="No Figures for That Month"
                    action={run.month !== months[0].key ? { label: `Run ${months[0].label}`, onClick: () => { setMonth(months[0].key); setRun({ month: months[0].key, at: Date.now() }) } } : null}>
-          {q.error.message}
+          There are no figures for {months.find((m) => m.key === run.month)?.label.replace(' (to date)', '') ?? 'that month'}.
         </EmptyNote>
       ) : q.isError && !doc ? (
         <EmptyNote icon="ti-alert-triangle" tone="error" title="The Report Could Not Be Made"

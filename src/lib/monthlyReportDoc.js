@@ -11,7 +11,9 @@
  * "policy breaches" across kinds on the summary cards.
  *
  * The server keeps 30 days of records, so a month that began before them is counted from the
- * first whole day kept, and every page that totals the month says so.
+ * first whole day kept. The report gives the days it covers ("9 – 30 November 2026") and does
+ * not explain why: how the server keeps its records is not the client's reading (operator,
+ * 2026-12-08: "not good for client").
  *
  * Pure: figures in, HTML out. Every text from the data is escaped.
  */
@@ -145,7 +147,6 @@ tr.all td { font-weight:700; background:#f4f6f9 }
 .foot { display:flex; justify-content:space-between; gap:6mm; color:${P.soft}; font-size:7.2pt; padding:2mm 11mm 3mm; border-top:.5pt solid ${P.line}; flex:none }
 .none { color:${P.soft}; font-style:italic; padding:1mm 0; font-size:8.2pt }
 .note { font-size:7.2pt; color:${P.soft}; margin-top:1mm }
-.partial { font-size:7.6pt; color:#8a5a00; background:#fef9e7; border:.4pt solid #f7dc6f; border-radius:1mm; padding:1.2mm 2mm; margin-bottom:2.6mm }
 .trend { font-size:7.3pt; font-weight:700; margin-top:1.2mm; text-align:right }
 .trend-cards { display:grid; grid-template-columns:repeat(var(--n,4),minmax(0,1fr)); gap:1.6mm; margin-bottom:1.6mm }
 .trend-card { min-width:0; background:#fff; border:1.5px solid #C0C8CB; border-radius:2px; padding:1.5mm 1.8mm }
@@ -222,17 +223,12 @@ function listWords(list) {
 /** A week's figure, or null when the week was not counted (before the kept records, or to come). */
 const weekValue = (rep, values, i) => (rep.weeks[i]?.counted ? values[i] ?? 0 : null)
 
-/** The period line: "1 – 30 November 2026", "(to date)", and from when it is counted. */
+/** The period line: the days the figures cover, "1 – 30 November 2026", "9 – 30 November 2026", "(to date)". */
 function periodWords(rep) {
   const p = rep.period
+  const first = p.countedFrom ? Number(new Date(p.countedFrom + EAT).getUTCDate()) : 1
   const last = p.complete ? p.days : Number(new Date(p.to - 1 + EAT).getUTCDate())
-  return `1 – ${last} ${p.label}${p.complete ? '' : ' (to date)'}`
-}
-
-/** The yellow line on a page that totals a month counted only in part. */
-function partialNote(rep) {
-  if (!rep.period.countedFrom) return ''
-  return `<div class="partial">Counted from <b>${esc(dayWords(rep.period.countedFrom, true))}</b>: the server keeps the last 30 days of records, so the days before that are not in these figures.</div>`
+  return `${first} – ${last} ${p.label}${p.complete ? '' : ' (to date)'}`
 }
 
 const kindsOf = (rep) => rep.safety.kinds ?? []
@@ -240,7 +236,7 @@ const kindsOf = (rep) => rep.safety.kinds ?? []
 // ── Page 1: Executive summary ───────────────────────────────────────────────
 
 function overview(rep) {
-  const u = rep.use; const s = rep.safety; const h = rep.hours; const hl = rep.health
+  const u = rep.use; const s = rep.safety; const h = rep.hours
   const out = []
   // 1 ── the fleet in service and the distance it covered
   out.push(`During the period, ${num(n0(u.reporting))} of the ${num(n0(u.units))} units on the platform sent data, `
@@ -265,12 +261,9 @@ function overview(rep) {
       + `The most common was ${esc(rules[0].label.toLowerCase())} (${num(n0(rules[0].count))}).`
     : 'No driver-hours rule was breached during the period.')
 
-  // 4 ── trackers and cameras, as at the run
-  out.push(`As at ${esc(stampWords(hl.at))}, ${num(n0(hl.online))} of the ${num(n0(hl.units))} units were reporting and ${num(n0(hl.offline))} ${hl.offline === 1 ? 'was' : 'were'} offline. `
-    + `${hl.cameraCovered ? `Cameras were covered ${num(n0(hl.cameraCovered))} ${plural(hl.cameraCovered, 'time')} on ${num(n0(hl.cameraUnits))} ${plural(hl.cameraUnits, 'unit')} during the period.` : 'No camera was reported covered during the period.'}`
-    + `${hl.untracked ? ` ${num(n0(hl.untracked))} roster ${plural(hl.untracked, 'truck')} ${hl.untracked === 1 ? 'is' : 'are'} not on the platform at all.` : ''}`)
-
-  const heads = ['Overall', 'Incidents', 'Driver hours', 'Tracking system and hardware']
+  // No "Tracking system and hardware" paragraph: its trackers were those online when the report
+  // was run, not the month's, and read as confusing (operator, 2026-12-08).
+  const heads = ['Overall', 'Incidents', 'Driver hours']
   return `<div class="story-grid">${out.map((html, i) => `<article class="story-card"><div class="hd">${esc(heads[i])}</div><div class="bd">${html}</div></article>`).join('')}</div>`
 }
 
@@ -322,16 +315,16 @@ function trendAnalysis(rep) {
 }
 
 function p1(rep, ctx) {
-  const u = rep.use; const s = rep.safety; const h = rep.hours; const hl = rep.health
+  // No "Trackers reporting" card: it was the trackers online when the report was run, not the
+  // month's, and read as confusing (operator, 2026-12-08). System health keeps it, dated.
+  const u = rep.use; const s = rep.safety; const h = rep.hours
   return `<div class="kick">Monthly fleet report</div><h1>${esc(rep.period.label)}</h1>
 <div class="meta"><div><strong>${esc(ctx.companyName)}</strong></div><div><strong>${esc(periodWords(rep))}</strong>Reporting period</div><div><strong>${esc(ctx.reportNo)}</strong>Reference</div></div>
-${partialNote(rep)}
-<div class="kpis" style="--n:5">
+<div class="kpis" style="--n:4">
 ${kpi('Units on platform', n0(u.units), `${n0(u.worked)} active · ${n0(rep.groups.length)} fleet ${plural(rep.groups.length, 'group')}`, 'truck')}
 ${kpi('Distance covered', `${n0(u.km)} <span>km</span>`, Number.isFinite(u.kmPerWorkingDay) ? `${n0(u.kmPerWorkingDay)} km per unit per working day` : 'No unit moved', 'road')}
 ${kpi('Incidents', n0(s.total), Number.isFinite(s.per1000) ? `${n1(s.per1000)} per 1,000 km · ${n0(s.units)} ${plural(s.units, 'unit')}` : `on ${n0(s.units)} ${plural(s.units, 'unit')}`, 'shield')}
 ${kpi('Driver hours breaches', n0(h.total), h.drivers ? `${n0(h.drivers)} named ${plural(h.drivers, 'driver')}` : 'no named driver', 'clock')}
-${kpi('Trackers reporting', pct(hl.units ? hl.online / hl.units : null), `${n0(hl.online)} of ${n0(hl.units)} as at ${esc(dayWords(hl.at))}`, 'bars')}
 </div>
 ${secTitle('Overview of the month')}
 ${overview(rep)}
@@ -348,7 +341,6 @@ function p2(rep) {
   const worst = (s.byUnit ?? []).find((u) => u.total > 0) ?? null
   const top = [...kinds].sort((a, b) => b.total - a.total)[0]
   return `<h1 class="sm">Safety and driver conduct</h1>
-${partialNote(rep)}
 <div class="kpis" style="--n:${kinds.length + 1}">
 ${kinds.map((k) => kpi(k.label, n0(k.total), `on ${n0(k.units)} ${plural(k.units, 'unit')}`, k.key === 'overspeed' ? 'gauge' : k.key === 'no_seatbelt' || k.key === 'phone' ? 'bell' : 'warning')).join('\n')}
 ${kpi('Reviewed', n0(rv.escalated + rv.dismissed), `${n0(rv.escalated)} escalated · ${n0(rv.dismissed)} dismissed`, 'check')}
@@ -490,7 +482,6 @@ function p4(rep) {
   const most = [...rules].sort((a, b) => b.count - a.count)[0]
   const daily = rules.filter((r) => /day|daily|break/.test(r.key)).reduce((t, r) => t + r.count, 0)
   return `<h1 class="sm">Driver hours</h1>
-${partialNote(rep)}
 <div class="kpis" style="--n:4">
 ${kpi('Hours breaches', n0(h.total), 'raised during the period', 'clock')}
 ${kpi('Drivers involved', n0(h.drivers), 'named drivers', 'user')}
@@ -522,7 +513,6 @@ function p5(rep) {
   const worstGroup = [...groups].sort((a, b) => notWorking(b) - notWorking(a))[0]
   const b = u.dayBands ?? {}
   return `<h1 class="sm">Fleet utilization</h1>
-${partialNote(rep)}
 <div class="kpis" style="--n:5">
 ${kpi('Units on platform', n0(u.units), `${n0(rep.groups.length)} fleet ${plural(rep.groups.length, 'group')}`, 'truck')}
 ${kpi('Units in service', n0(u.worked), 'moved at least one day', 'wheel')}
@@ -598,7 +588,7 @@ function p7(rep) {
     weekChart('Driver hours breaches', (h.weeks ?? []).map((v, i) => ({ label: label(i), value: weekValue(rep, h.weeks, i) })), P.amber, 'down'),
   ]
   const intro = rep.period.countedFrom
-    ? `The weeks run 1–7, 8–14, 15–21 and 22 to the month's end. A week that began before ${esc(dayWords(rep.period.countedFrom))} shows "–": the server keeps the last 30 days, so it cannot be counted. This is the first monthly report, so there is no earlier month to compare with.`
+    ? `The weeks run 1–7, 8–14, 15–21 and 22 to the month's end, so a change inside the month is not lost in its total. A week outside the reporting period shows "–". This is the first monthly report, so there is no earlier month to compare with.`
     : 'The weeks run 1–7, 8–14, 15–21 and 22 to the month\'s end, so a change inside the month is not lost in its total. There is no earlier month on record to compare with yet; this month sets the baseline.'
   return `<h1 class="sm">The month in detail</h1>
 <p class="narrative">${intro}</p>

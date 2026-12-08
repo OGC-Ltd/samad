@@ -63,16 +63,21 @@ describe('the monthly report pages', () => {
     expect(doc.html).not.toMatch(/weighbridge|fuel theft|litres/i)
     expect(doc.html).toContain('alt="Samad Resources"')
     expect(doc.html).toContain('Page 7 of 7')
+    // no "trackers online now" card on the summary: it read as the month's (operator, 2026-12-08)
+    expect(doc.html).not.toContain('Trackers reporting')
+    expect(doc.html).not.toContain('Tracking system and hardware')
     expect(doc.filename).toBe('Monthly-Report-SAMAD-2026-11.pdf')
     expect(doc.reportNo).toBe('MR-SAMAD-20261207-0930')
   })
 
-  it('says from when a month that began before the kept records is counted', () => {
-    expect(doc.html).toContain('Counted from <b>8 Nov 2026</b>')
+  it('gives the days a month counted in part covers, without telling the client why', () => {
+    expect(doc.html).toContain('<strong>8 – 30 November 2026</strong>Reporting period')
+    // nothing about how long the server keeps its records
+    expect(doc.html).not.toMatch(/Counted from|server keeps|30 days of records|cannot be counted/)
     // and a week before then reads "–", not 0
     expect(doc.html).toMatch(/Days 1–7<\/div><div class="tr"><div class="fl" style="width:0\.0%[^"]*"><\/div><\/div><div class="vl">–<\/div>/)
     const whole = monthlyReportHtml(sample({ period: { ...sample().period, countedFrom: 0 } }), { logos })
-    expect(whole.html).not.toContain('Counted from')
+    expect(whole.html).toContain('<strong>1 – 30 November 2026</strong>Reporting period')
   })
 
   it('counts each incident kind on its own and writes the month in words', () => {
