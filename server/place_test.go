@@ -27,7 +27,7 @@ func TestReverseGeocode(t *testing.T) {
 	}
 	place := func(q string) (int, any) {
 		rec := httptest.NewRecorder()
-		s.reverseGeocode(rec, httptest.NewRequest("GET", "/reverse-geocode?"+q, nil))
+		s.reverseGeocode(rec, httptest.NewRequest(http.MethodGet, "/reverse-geocode?"+q, nil))
 		var body struct {
 			Data struct {
 				Place any `json:"place"`
