@@ -28,6 +28,8 @@ type Server struct {
 	consign *Consignments
 	// Geofences drawn in Samad (fences.go).
 	fences *Fences
+	// The vehicle panel's day of readings (telemetry_day.go).
+	teleDays *historyDays
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

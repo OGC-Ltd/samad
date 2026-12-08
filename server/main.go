@@ -51,7 +51,7 @@ func main() {
 	client := NewPartnerClient(cfg.PartnerBaseURL, cfg.PartnerAPIKey)
 	srv := &Server{cfg: cfg, client: client, store: store, hub: hub, ai: NewInsighter(cfg),
 		routing: NewRouting(NewGoogle(cfg.GoogleKey()), store), reports: newReportCache(),
-		consign: NewConsignments(cfg.DataDir), fences: NewFences(cfg.DataDir)}
+		consign: NewConsignments(cfg.DataDir), fences: NewFences(cfg.DataDir), teleDays: newHistoryDays()}
 	if srv.ai == nil {
 		log.Printf("no OPENAI_API_KEY: the Fleet summary shows facts, not an AI brief")
 	}
@@ -145,6 +145,7 @@ func routes(s *Server, a *Auth) http.Handler {
 	in.Handle("/alerts/read", needFunc(s.markRead, alerts...)).Methods("POST")
 	in.Handle("/alerts/read-all", needFunc(s.markAllRead, alerts...)).Methods("POST")
 
+	in.Handle("/reverse-geocode", needFunc(s.reverseGeocode, "map:read")).Methods("GET")
 	in.Handle("/vss/cameras", needFunc(s.vssCameras, "telemetry:read")).Methods("GET")
 	in.Handle("/vss/alarms", needFunc(s.vssAlarms, "telemetry:read")).Methods("GET")
 	in.Handle("/vss/file", needFunc(s.vssFile, "telemetry:read")).Methods("GET")
@@ -169,6 +170,7 @@ func routes(s *Server, a *Auth) http.Handler {
 	org.Handle("/vehicles/{vehicleId}/camera", unitsVisible(needFunc(s.vehicleCamera, "telemetry:read"))).Methods("GET")
 	org.Handle("/vehicles/{vehicleId}/track", unitsVisible(needFunc(s.track, "map:read", "map:playback"))).Methods("GET")
 	org.Handle("/vehicles/{vehicleId}/playback", unitsVisible(needFunc(s.playback, "map:playback"))).Methods("GET")
+	org.Handle("/vehicles/{vehicleId}/telemetry/day", unitsVisible(needFunc(s.telemetryDay, "telemetry:read"))).Methods("GET")
 	org.Handle("/geofences/geojson", needFunc(s.geofencesGeoJSON, "geofence:read", "map:read")).Methods("GET")
 	// Geofences drawn in Samad (fences.go).
 	org.Handle("/geofences", needFunc(s.createFence, "geofence:create")).Methods("POST")
