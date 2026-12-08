@@ -827,12 +827,21 @@ export default function VehicleDetailPanel({ vehicle, onClose }) {
         <ol className="vh-route" aria-label="Trip">
           <li className="vh-stop vh-stop--from">
             {/* Departed when FactorySuite dispatched it; its own first
-                movement otherwise is when it started (operator, 2026-10-27). */}
+                movement otherwise is when it started (operator, 2026-10-27),
+                and the ground covered today (operator, 2026-12-08: "where it
+                started its trip that day and the distance covered"). */}
             <span className="vh-stop-lbl">{vehicle.departure ? 'Departed' : 'Started'}</span>
             <span className="vh-stop-val" title={vehicle.departure ?? ''}>
               {vehicle.departure
-                ?? (today.firstMove ? `${startPlace ?? 'Moved'} · ${fmtTime(today.firstMove.t)}` : tele.loading ? '…' : 'Not moved today')}
+                ?? (today.firstMove
+                  // "Started at Kampala Road, Nairobi · 06:12"; a place name, never coordinates
+                  // (operator, 2026-12-08), so without one it is only the time.
+                  ? (startPlace ? `at ${startPlace} · ${fmtTime(today.firstMove.t)}` : `at ${fmtTime(today.firstMove.t)}`)
+                  : tele.loading ? '…' : 'Not moved today')}
             </span>
+            {!vehicle.departure && today.firstMove && today.distanceKm != null && (
+              <span className="vh-stop-sub">Has covered {num(today.distanceKm, today.distanceKm < 10 ? 1 : 0)} km today</span>
+            )}
           </li>
           <li className={`vh-stop vh-stop--to${vehicle.destination ? '' : ' vh-stop--none'}`}>
             <span className="vh-stop-lbl">Destination</span>
