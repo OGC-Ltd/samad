@@ -713,6 +713,15 @@ export default function VehicleDetailPanel({ vehicle, onClose }) {
     vehicle?.departure ? null : today.firstMove?.lng ?? null,
   );
 
+  // The trip box: moved today means 1 km or more since the first move; less is
+  // a GPS flicker in the yard. Under it, the km, or where the unit stands now.
+  const movedToday = Boolean(today.firstMove) && (today.distanceKm ?? 0) >= 1;
+  const parkedNow = (vehicle?.speed ?? 0) < 5;
+  const tripSub = movedToday
+    ? `Has covered ${num(today.distanceKm, today.distanceKm < 10 ? 1 : 0)} km today`
+    : parkedNow ? `Currently parked${place ? ` at ${place}` : ''}`
+    : place ? `Currently at ${place}` : null;
+
   const todayRuns = useMemo(() => overspeedRuns(tele.pings, vehicle?.speedLimit ?? 80), [tele.pings, vehicle?.speedLimit]);
   const todayMoving = useMemo(() => movingSpans(tele.pings), [tele.pings]);
 
@@ -830,17 +839,20 @@ export default function VehicleDetailPanel({ vehicle, onClose }) {
                 movement otherwise is when it started (operator, 2026-10-27),
                 and the ground covered today (operator, 2026-12-08: "where it
                 started its trip that day and the distance covered"). */}
-            <span className="vh-stop-lbl">{vehicle.departure ? 'Departed' : 'Started'}</span>
-            <span className="vh-stop-val" title={vehicle.departure ?? ''}>
+            {/* In sentences (operator, 2026-12-08): "Started trip at Port Reitz
+                Yard at 11:30 / Has covered 87 km today", or, for a unit that
+                has not gone anywhere (under 1 km: a GPS flicker while parked
+                is not a trip), "Hasn't moved today / Currently parked at Port
+                Reitz Yard". Place names only, never coordinates. */}
+            <span className="vh-stop-lbl">{vehicle.departure ? 'Departed' : 'Today'}</span>
+            <span className="vh-stop-val vh-stop-val--wrap" title={vehicle.departure ?? ''}>
               {vehicle.departure
-                ?? (today.firstMove
-                  // "Started at Kampala Road, Nairobi · 06:12"; a place name, never coordinates
-                  // (operator, 2026-12-08), so without one it is only the time.
-                  ? (startPlace ? `at ${startPlace} · ${fmtTime(today.firstMove.t)}` : `at ${fmtTime(today.firstMove.t)}`)
-                  : tele.loading ? '…' : 'Not moved today')}
+                ?? (movedToday
+                  ? `Started trip${startPlace ? ` at ${startPlace}` : ''} at ${fmtTime(today.firstMove.t)}`
+                  : tele.loading ? '…' : "Hasn't moved today")}
             </span>
-            {!vehicle.departure && today.firstMove && today.distanceKm != null && (
-              <span className="vh-stop-sub">Has covered {num(today.distanceKm, today.distanceKm < 10 ? 1 : 0)} km today</span>
+            {!vehicle.departure && !tele.loading && tripSub && (
+              <span className="vh-stop-sub">{tripSub}</span>
             )}
           </li>
           <li className={`vh-stop vh-stop--to${vehicle.destination ? '' : ' vh-stop--none'}`}>

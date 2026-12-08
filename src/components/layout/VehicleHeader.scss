@@ -194,13 +194,15 @@
   text-overflow: ellipsis;
 }
 .vh-stop--none .vh-stop-val { color: var(--vh-mut); font-weight: 400; }
+/* The trip sentence may take two lines rather than lose its end */
+.vh-stop-val--wrap { white-space: normal; }
 /* Under the start: the ground covered today (VehicleDetailPanel) */
 .vh-stop-sub {
   grid-column: 2;
   margin-top: -4px;
   color: var(--vh-mut);
   font-size: 11.5px;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 /* Live-traffic arrival (TripTrafficEta). The line from Departed is drawn by
