@@ -318,15 +318,16 @@ function trendAnalysis(rep) {
 }
 
 function p1(rep, ctx) {
-  const u = rep.use; const s = rep.safety; const h = rep.hours; const hl = rep.health
+  // No "Trackers reporting" card: it was the trackers online when the report was run, not the
+  // month's, and read as confusing (operator, 2026-12-08). System health keeps it, dated.
+  const u = rep.use; const s = rep.safety; const h = rep.hours
   return `<div class="kick">Monthly fleet report</div><h1>${esc(rep.period.label)}</h1>
 <div class="meta"><div><strong>${esc(ctx.companyName)}</strong></div><div><strong>${esc(periodWords(rep))}</strong>Reporting period</div><div><strong>${esc(ctx.reportNo)}</strong>Reference</div></div>
-<div class="kpis" style="--n:5">
+<div class="kpis" style="--n:4">
 ${kpi('Units on platform', n0(u.units), `${n0(u.worked)} active · ${n0(rep.groups.length)} fleet ${plural(rep.groups.length, 'group')}`, 'truck')}
 ${kpi('Distance covered', `${n0(u.km)} <span>km</span>`, Number.isFinite(u.kmPerWorkingDay) ? `${n0(u.kmPerWorkingDay)} km per unit per working day` : 'No unit moved', 'road')}
 ${kpi('Incidents', n0(s.total), Number.isFinite(s.per1000) ? `${n1(s.per1000)} per 1,000 km · ${n0(s.units)} ${plural(s.units, 'unit')}` : `on ${n0(s.units)} ${plural(s.units, 'unit')}`, 'shield')}
 ${kpi('Driver hours breaches', n0(h.total), h.drivers ? `${n0(h.drivers)} named ${plural(h.drivers, 'driver')}` : 'no named driver', 'clock')}
-${kpi('Trackers reporting', pct(hl.units ? hl.online / hl.units : null), `${n0(hl.online)} of ${n0(hl.units)} as at ${esc(dayWords(hl.at))}`, 'bars')}
 </div>
 ${secTitle('Overview of the month')}
 ${overview(rep)}

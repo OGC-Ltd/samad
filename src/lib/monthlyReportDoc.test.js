@@ -63,6 +63,8 @@ describe('the monthly report pages', () => {
     expect(doc.html).not.toMatch(/weighbridge|fuel theft|litres/i)
     expect(doc.html).toContain('alt="Samad Resources"')
     expect(doc.html).toContain('Page 7 of 7')
+    // no "trackers online now" card on the summary: it read as the month's (operator, 2026-12-08)
+    expect(doc.html).not.toContain('Trackers reporting')
     expect(doc.filename).toBe('Monthly-Report-SAMAD-2026-11.pdf')
     expect(doc.reportNo).toBe('MR-SAMAD-20261207-0930')
   })
