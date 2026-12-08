@@ -235,7 +235,9 @@ export function fuelFromLevel(pings, tankL) {
 export function journeySoFar(pings, tankL = null) {
   const s = summariseDay(pings, tankL);
   const start = s.firstMove ? { t: s.firstMove.t, lat: s.firstMove.lat, lng: s.firstMove.lng } : null;
-  return { start, km: start ? s.distanceKm ?? 0 : 0, burn: burnRate(s) };
+  // movingMin: the time it has been moving today, for the unit card's engine-hours
+  // tile while the partner sends no engine-hours meter (operator, 2026-12-08).
+  return { start, km: start ? s.distanceKm ?? 0 : 0, burn: burnRate(s), movingMin: s.movingMin ?? 0 };
 }
 
 const MIN_BURN_HOURS = 0.5;   // less engine time than this gives a noisy rate
