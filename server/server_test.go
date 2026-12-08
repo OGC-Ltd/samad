@@ -313,7 +313,8 @@ func TestCameraAlarms(t *testing.T) {
 	now := time.Now()
 	h.store.AddEvents([]PEvent{
 		cameraEvent("a", "no_seatbelt", now.Add(-2*time.Hour), "https://video.test/a.mp4"),
-		cameraEvent("b", "lane_departure", now.Add(-time.Hour), "https://video.test/b.mp4"),
+		cameraEvent("b", "forward_collision", now.Add(-time.Hour), "https://video.test/b.mp4"),
+		cameraEvent("ln", "lane_departure", now.Add(-45*time.Minute), "https://video.test/ln.mp4"), // hidden
 		cameraEvent("c", "something_new", now.Add(-30*time.Minute), "https://video.test/c.mp4"),
 		cameraEvent("old", "phone_use", now.Add(-72*time.Hour), "https://video.test/old.mp4"),
 		{EventID: "noclip", Source: "device", Type: "phone_use", Severity: "critical", OccurredAt: now.UTC().Format(time.RFC3339)},
@@ -342,7 +343,7 @@ func TestCameraAlarms(t *testing.T) {
 	if len(got) != 3 {
 		t.Fatalf("want 3 alarms in the window with a clip, got %d", len(got))
 	}
-	want := []struct{ id, cat string }{{"c", "other"}, {"b", "lane"}, {"a", "driver"}} // newest first
+	want := []struct{ id, cat string }{{"c", "other"}, {"b", "collision"}, {"a", "driver"}} // newest first
 	for i, w := range want {
 		if got[i].ID != w.id || got[i].Category != w.cat {
 			t.Errorf("row %d: got %s/%s, want %s/%s", i, got[i].ID, got[i].Category, w.id, w.cat)
@@ -434,7 +435,7 @@ func TestAlertsCameraAlarmFilter(t *testing.T) {
 		cameraEvent("sb2", "no_seatbelt", now.Add(-2*time.Hour), ""),
 		cameraEvent("ph", "phone_use", now.Add(-time.Hour), ""),
 		cameraEvent("dd", "driver_distracted", now.Add(-50*time.Minute), ""),
-		cameraEvent("ln", "lane_departure", now.Add(-40*time.Minute), ""),
+		cameraEvent("ln", "lane_departure", now.Add(-40*time.Minute), ""), // hidden: never listed or counted
 		{EventID: "sp", Source: "platform", Type: "over_speeding", OccurredAt: now.Add(-30 * time.Minute).UTC().Format(time.RFC3339)},
 	}, "")
 
@@ -469,8 +470,9 @@ func TestAlertsCameraAlarmFilter(t *testing.T) {
 		{"kind=camera&alarm=no_seatbelt", "sb1,sb2"},
 		{"kind=camera&alarm=phone_use", "ph"},
 		{"kind=all&alarm=driver_distracted", "dd"},
-		{"kind=camera", "dd,ln,ph,sb1,sb2"},
-		{"kind=camera&alarm=nonsense", "dd,ln,ph,sb1,sb2"}, // unknown: ignored
+		{"kind=camera", "dd,ph,sb1,sb2"},
+		{"kind=camera&alarm=nonsense", "dd,ph,sb1,sb2"},       // unknown: ignored
+		{"kind=camera&alarm=lane_departure", "dd,ph,sb1,sb2"}, // hidden: as unknown
 		{"kind=speeding&alarm=no_seatbelt", ""},
 	} {
 		if got := strings.Join(ids(get(tc.qs)), ","); got != tc.want {
@@ -483,7 +485,7 @@ func TestAlertsCameraAlarmFilter(t *testing.T) {
 	for _, c := range get("kind=camera&alarm=phone_use").Counts {
 		n[c.Kind+"/"+c.Alarm] += c.N
 	}
-	want := map[string]int{"camera/no_seatbelt": 2, "camera/phone_use": 1, "camera/driver_distracted": 1, "camera/": 1, "speeding/": 1}
+	want := map[string]int{"camera/no_seatbelt": 2, "camera/phone_use": 1, "camera/driver_distracted": 1, "camera/": 0, "camera/lane_departure": 0, "speeding/": 1}
 	for k, w := range want {
 		if n[k] != w {
 			t.Errorf("count %s: got %d, want %d (all %v)", k, n[k], w, n)

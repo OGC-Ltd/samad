@@ -20,7 +20,7 @@ describe('dashcam inbox helpers', () => {
     expect(new Date(sinceFor('24h', now)).getMinutes() % 5).toBe(0)
   })
 
-  it('the six chips', () => {
-    expect(CATEGORIES.map((c) => c.key)).toEqual(['braking', 'speeding', 'driver', 'lane', 'collision', 'other'])
+  it('the five chips, no lane', () => {
+    expect(CATEGORIES.map((c) => c.key)).toEqual(['braking', 'speeding', 'driver', 'collision', 'other'])
   })
 })

@@ -7,7 +7,7 @@ export const CATEGORIES = [
   { key: 'braking',   label: 'Braking'   },
   { key: 'speeding',  label: 'Speeding'  },
   { key: 'driver',    label: 'Driver'    },
-  { key: 'lane',      label: 'Lane'      },
+  // No 'lane': the server keeps lane departures off every page (store.go hiddenTypes).
   { key: 'collision', label: 'Collision' },
   { key: 'other',     label: 'Other'     },   // shown only when it has something
 ]
