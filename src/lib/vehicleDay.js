@@ -180,6 +180,20 @@ function metresBetween(a, b) {
   return R * Math.sqrt(dLat * dLat + dLng * dLng);
 }
 
+/**
+ * The metres a pair of readings adds to a day's distance: only when either is
+ * moving, across no silence over MAX_GAP_MS, and not a GPS jump. Distance
+ * today and the hours timelines both count this way.
+ */
+export function hopMetres(prev, p) {
+  const gap = p.t - prev.t;
+  if (gap <= 0 || gap > MAX_GAP_MS) return 0;
+  if ((prev.speedKmh ?? 0) < MOVING_KMH && (p.speedKmh ?? 0) < MOVING_KMH) return 0;
+  if (!Number.isFinite(prev.lat) || !Number.isFinite(p.lat)) return 0;
+  const m = metresBetween(prev, p);
+  return m / (gap / 3_600_000) / 1000 <= MAX_KMH ? m : 0;
+}
+
 function median(xs) {
   const s = [...xs].sort((a, b) => a - b);
   return s.length ? s[Math.floor(s.length / 2)] : null;
@@ -335,8 +349,7 @@ export function summariseDay(pings, tankL) {
     if ((prev.speedKmh ?? 0) >= MOVING_KMH) movingMs += gap;
     if (moving && Number.isFinite(prev.lat) && Number.isFinite(p.lat)) {
       sawPosition = true;
-      const m = metresBetween(prev, p);
-      if (m / (gap / 3_600_000) / 1000 <= MAX_KMH) metres += m;
+      metres += hopMetres(prev, p);
     }
   }
 

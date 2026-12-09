@@ -19,6 +19,7 @@
 // Stops shorter than 3 min (traffic, a gate) are not listed, as in Playback.
 
 import { spanWords } from './breachCopy';
+import { hopMetres } from './vehicleDay';
 
 const MIN = 60_000;
 const GAP_CAP = 5 * MIN;
@@ -94,6 +95,16 @@ function placeAt(pings, t) {
 
 const onOf = (runs) => runs.reduce((n, r) => n + (r.on ? r.to - r.from : 0), 0);
 
+/** ", covering 312 km" between `from` and `to`, counted as Distance today is; '' under 1 km. */
+function coveringWords(pings, from, to) {
+  let m = 0;
+  for (let i = 1; i < pings.length; i++) {
+    if (pings[i - 1].t >= from && pings[i].t <= to) m += hopMetres(pings[i - 1], pings[i]);
+  }
+  const km = m / 1000;
+  return km < 1 ? '' : `, covering ${km.toLocaleString('en-GB', { maximumFractionDigits: km < 10 ? 1 : 0 })} km`;
+}
+
 /**
  * A No break breach: from `start` (the stretch's first driving, from the
  * breach's id) to the break that ended it, or to the last reading.
@@ -156,7 +167,8 @@ export function noBreakTimeline(pings, start, { now = Date.now() } = {}) {
 
   const driven = onOf(seen);
   const span = end ? `from ${clock(start)} to ${clock(end.from)}` : `since ${clock(start)}`;
-  const lead = `Within ${spanWords(driven)} of driving ${span}, the driver`;
+  const covering = coveringWords(pings, start, end ? end.from : lastT);
+  const lead = `Within ${spanWords(driven)} of driving ${span}${covering}, the driver`;
   let summary;
   if (stops.length === 0) {
     summary = brief > 0
@@ -261,7 +273,7 @@ export function workDayTimeline(pings, day, { now = Date.now(), rule = 'working_
 
   const worked = onOf(work);
   const over = worked - spec.limit;
-  const when = fleetDayOf(now) === day ? 'so far today' : `on ${dayWords(first.from)}`;
+  const when = `${fleetDayOf(now) === day ? 'so far today' : `on ${dayWords(first.from)}`}${coveringWords(inDay, first.from, lastWork.to)}`;
   const head = over >= MIN
     ? `Worked ${spanWords(worked)} ${when}, ${spanWords(over)} over ${spec.words}.`
     : `Worked ${spanWords(worked)} ${when}.`;
@@ -319,7 +331,7 @@ export function drivingDayTimeline(pings, day, { now = Date.now() } = {}) {
 
   const driven = onOf(drive);
   const over = driven - DRIVE_DAY_MS;
-  const when = fleetDayOf(now) === day ? 'so far today' : `on ${dayWords(first.from)}`;
+  const when = `${fleetDayOf(now) === day ? 'so far today' : `on ${dayWords(first.from)}`}${coveringWords(inDay, first.from, lastDrive.to)}`;
   const head = over >= MIN
     ? `Drove ${spanWords(driven)} ${when}, ${spanWords(over)} over the 9 h limit.`
     : `Drove ${spanWords(driven)} ${when}.`;
@@ -367,7 +379,7 @@ export function dailyRestTimeline(pings, start, { now = Date.now() } = {}) {
   }
 
   const best = longest ? longest.to - longest.from : 0;
-  const lead = `In the 24 h from ${at(start, '')}`;
+  const lead = `In the 24 h from ${at(start, '')}${coveringWords(inWin, start, end)}`;
   const head = best < MIN
     ? `${lead}, the driver did not rest at all, short of the 11 h needed.`
     : best < DAILY_REST_MS

@@ -45,21 +45,21 @@ describe('No break after 4.5 h', () => {
     expect(tl.items[1].when).toBe('12:37 – 12:49');
     expect(tl.items[3].kind).toBe('now');
     expect(tl.items.every((i) => i.pos)).toBe(true);
-    expect(tl.summary).toBe('Within 4 h 49 min of driving since 11:07, the driver never took a full 30 min break, only 2 short stops of 12 and 9 min (21 min in all).');
+    expect(tl.summary).toBe('Within 4 h 49 min of driving since 11:07, covering 64 km, the driver never took a full 30 min break, only 2 short stops of 12 and 9 min (21 min in all).');
     expect(tl.short).toBe(false);
   });
 
   it('says so when the driver never stopped', () => {
     const p = readings(S, [[290, 'd']]);
     const tl = noBreakTimeline(p, S, { now: p[p.length - 1].t });
-    expect(tl.summary).toBe('Within 4 h 50 min of driving since 11:07, the driver did not stop at all.');
+    expect(tl.summary).toBe('Within 4 h 50 min of driving since 11:07, covering 64 km, the driver did not stop at all.');
   });
 
   it('ends at the break that came later', () => {
     const p = readings(S, [[200, 'd'], [5, 'o'], [100, 'd'], [45, 'o'], [30, 'd']]);
     const tl = noBreakTimeline(p, S, { now: p[p.length - 1].t + 60 * MIN });
     expect(tl.items.map((i) => i.title)).toEqual(['Started driving', 'Stopped for 5 min', 'Took a 45 min break']);
-    expect(tl.summary).toBe('Within 5 h of driving from 11:07 to 16:12, the driver never took a full 30 min break, only 1 short stop of 5 min.');
+    expect(tl.summary).toBe('Within 5 h of driving from 11:07 to 16:12, covering 67 km, the driver never took a full 30 min break, only 1 short stop of 5 min.');
   });
 
   it('counts brief halts but does not list them', () => {
@@ -106,7 +106,7 @@ describe('Over 8 h work in a day', () => {
     ]);
     expect(tl.items[0].when).toBe('05:10');
     expect(tl.items[1].when).toBe('09:15 – 09:55');
-    expect(tl.summary).toBe('Worked 11 h 5 min on 9 Dec, 3 h 5 min over the 8 h limit. Rest taken: 1 stop of 40 min with the engine off.');
+    expect(tl.summary).toBe('Worked 11 h 5 min on 9 Dec, covering 142 km, 3 h 5 min over the 8 h limit. Rest taken: 1 stop of 40 min with the engine off.');
   });
 
   it('is "still working" while it goes on, and says when there was no rest', () => {
@@ -115,7 +115,7 @@ describe('Over 8 h work in a day', () => {
     const now = p[p.length - 1].t + MIN;
     const tl = workDayTimeline(p, '2026-12-09', { now });
     expect(tl.items[tl.items.length - 1]).toMatchObject({ kind: 'now', title: 'Still working' });
-    expect(tl.summary).toBe('Worked 8 h 20 min so far today, 20 min over the 8 h limit. No rest with the engine off.');
+    expect(tl.summary).toBe('Worked 8 h 20 min so far today, covering 111 km, 20 min over the 8 h limit. No rest with the engine off.');
   });
 });
 
@@ -129,7 +129,7 @@ describe('Over 12 h work in a day', () => {
       'Started work (engine on)', 'Reached 8 h of work, overtime started', 'Rested 30 min (engine off)', 'Reached 12 h of work', 'Finished work',
     ]);
     expect(tl.items[1].when).toBe('13:10');
-    expect(tl.summary).toBe('Worked 12 h 30 min on 9 Dec, 30 min over the 12 h limit (overtime included). Rest taken: 1 stop of 30 min with the engine off.');
+    expect(tl.summary).toBe('Worked 12 h 30 min on 9 Dec, covering 167 km, 30 min over the 12 h limit (overtime included). Rest taken: 1 stop of 30 min with the engine off.');
     expect(tl.short).toBe(false);
   });
 });
@@ -144,7 +144,7 @@ describe('Over 9 h driving in a day', () => {
       'Started driving', 'Stopped 20 min (engine on)', 'Reached 9 h of driving', 'Stopped 45 min (engine off)', 'Finished driving',
     ]);
     expect(tl.items[2].when).toBe('14:30');
-    expect(tl.summary).toBe('Drove 9 h 40 min on 9 Dec, 40 min over the 9 h limit. Stops: 2 of 20 and 45 min.');
+    expect(tl.summary).toBe('Drove 9 h 40 min on 9 Dec, covering 129 km, 40 min over the 9 h limit. Stops: 2 of 20 and 45 min.');
   });
 
   it('is "still driving" while it goes on', () => {
@@ -152,7 +152,7 @@ describe('Over 9 h driving in a day', () => {
     p.pop();
     const tl = drivingDayTimeline(p, '2026-12-09', { now: p[p.length - 1].t + MIN });
     expect(tl.items[tl.items.length - 1]).toMatchObject({ kind: 'now', title: 'Still driving' });
-    expect(tl.summary).toBe('Drove 9 h 20 min so far today, 20 min over the 9 h limit. No stops of 3 min or more.');
+    expect(tl.summary).toBe('Drove 9 h 20 min so far today, covering 124 km, 20 min over the 9 h limit. No stops of 3 min or more.');
   });
 });
 
@@ -165,8 +165,13 @@ describe('Daily rest too short', () => {
     expect(tl.items.map((i) => i.title)).toEqual(['Duty started', 'Rested 1 h (engine off)', 'Longest rest: 8 h (engine off)', '24 h of duty ended']);
     expect(tl.items[0].when).toBe('8 Dec 06:00');
     expect(tl.items[2].when).toBe('8 Dec 20:00 – 9 Dec 04:00');
-    expect(tl.summary).toBe('In the 24 h from 8 Dec 06:00, the longest rest was 8 h, 3 h short of the 11 h needed. Other rests: 1 of 1 h.');
+    expect(tl.summary).toBe('In the 24 h from 8 Dec 06:00, covering 200 km, the longest rest was 8 h, 3 h short of the 11 h needed. Other rests: 1 of 1 h.');
     expect(tl.short).toBe(false);
+  });
+
+  it('leaves the distance out under 1 km', () => {
+    const p = readings(START, [[3, 'd'], [600, 'o']]);
+    expect(dailyRestTimeline(p, START, { now: START + 30 * 3600_000 }).summary).toMatch(/^In the 24 h from 8 Dec 06:00, the longest rest/);
   });
 
   it('flags readings that show a full rest', () => {
