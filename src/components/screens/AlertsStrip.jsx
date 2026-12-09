@@ -48,7 +48,9 @@ const DECISIONS = [
  * organisations hold, in ALERT_KINDS order. orgs / kind / read: the page's
  * filters; the strip follows them, as the chips' numbers do.
  */
-export default function AlertsStrip({ counts, countsLoading, series, seriesLoading, kinds, orgs, kind, read, scope }) {
+// `deciding` false (the Alerts page has no escalating since 2026-12-09): no
+// Decisions bar and no Waiting cell.
+export default function AlertsStrip({ counts, countsLoading, series, seriesLoading, kinds, orgs, kind, read, scope, deciding = true }) {
   const shown = kinds.filter((k) => KIND_CELLS[k]);
   const days = series?.length ?? 0;
   const half = Math.max(1, Math.floor(days / 2));
@@ -57,8 +59,8 @@ export default function AlertsStrip({ counts, countsLoading, series, seriesLoadi
   const pointWords = (k) => (at) => `${fmtDay(at.day)}: ${fmt(at[k])} ${plural(at[k], "alert")}`;
 
   return (
-    <section className="dr-strip alr-strip" aria-label="Alerts in the period" style={{ "--alr-kinds": shown.length }}>
-      <DecisionsCell counts={counts} loading={countsLoading} kinds={shown} orgs={orgs} kind={kind} read={read} />
+    <section className={"dr-strip alr-strip" + (deciding ? "" : " alr-strip--no-waiting")} aria-label="Alerts in the period" style={{ "--alr-kinds": shown.length }}>
+      <DecisionsCell counts={counts} loading={countsLoading} kinds={shown} orgs={orgs} kind={kind} read={read} deciding={deciding} />
       {shown.map((k) => {
         const c = KIND_CELLS[k];
         return (
@@ -79,13 +81,13 @@ export default function AlertsStrip({ counts, countsLoading, series, seriesLoadi
           />
         );
       })}
-      <WaitingCell counts={counts} loading={countsLoading} kinds={shown} orgs={orgs} read={read} />
+      {deciding && <WaitingCell counts={counts} loading={countsLoading} kinds={shown} orgs={orgs} read={read} />}
     </section>
   );
 }
 
 /** The period's alerts: how many, what kind, and how they were decided. */
-function DecisionsCell({ counts, loading, kinds, orgs, kind, read }) {
+function DecisionsCell({ counts, loading, kinds, orgs, kind, read, deciding = true }) {
   if (loading && !counts) {
     return (
       <div className="dr-cell dr-fleet">
@@ -120,7 +122,7 @@ function DecisionsCell({ counts, loading, kinds, orgs, kind, read }) {
           </div>
         ))}
       </dl>
-      <div className="dr-fleet__mix">
+      {deciding && <div className="dr-fleet__mix">
         <span className="dr-fleet__mixlabel">Decisions</span>
         <span className="dr-fleet__bar" role="img"
               aria-label={total ? mix.map((m) => `${m.n} ${m.label.toLowerCase()}`).join(", ") : "No alerts in the period"}>
@@ -137,7 +139,7 @@ function DecisionsCell({ counts, loading, kinds, orgs, kind, read }) {
             </li>
           ))}
         </ul>
-      </div>
+      </div>}
     </div>
   );
 }
