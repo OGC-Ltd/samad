@@ -383,3 +383,21 @@
   white-space: nowrap;
 }
 .alr-probe .ti { font-size: 11px; }
+
+/* A row's panel open (operator, 2026-12-09: "pop up the way the compliance
+   page does"): the left menu folds (lib/menuRoom), the panel floats as a card
+   clear of the top bar and the screen's edge, and the page stops short of it
+   instead of running under it. A phone keeps the full-width sheet. */
+@media (min-width: 768px) {
+  .alr-root--panel { padding-right: calc(420px + 16px + 16px); }
+  .dsb.alr-panel {
+    top: calc(var(--app-header-h, 52px) + 16px);
+    right: 16px;
+    bottom: 16px;
+    border: 1px solid var(--sp4-line-hi, #2e3440);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 8px 28px rgba(15, 23, 42, 0.10);
+  }
+  .app--light .dsb.alr-panel { border-color: #e6e9ee; }
+}

@@ -1,0 +1,83 @@
+/* The driver-hours timeline (HoursTimeline.jsx): a ladder of events, a dot
+   each joined by a line, the live one ringed with a NOW tag. */
+.htl { display: flex; flex-direction: column; gap: 10px; }
+.htl__list { list-style: none; margin: 0; padding: 0; }
+.htl__item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 0 14px 22px;
+}
+.htl__item:last-child { padding-bottom: 0; }
+/* The line down to the next event */
+.htl__item:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 4.5px;
+  top: 14px;
+  bottom: 0;
+  width: 2px;
+  background: #1d4e89;
+  opacity: 0.85;
+}
+.htl__dot {
+  position: absolute;
+  left: 0;
+  top: 4px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #475569;
+  box-sizing: border-box;
+}
+.htl__item--now .htl__dot,
+.htl__item--mark .htl__dot {
+  background: #1d6fb8;
+  box-shadow: 0 0 0 3px #cfe3f6;
+}
+.htl__item--break .htl__dot { background: #16a34a; }
+.htl__item--end .htl__dot { background: #fff; border: 2px solid #94a3b8; }
+.htl__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sp4-text, #12181f);
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.htl__now {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #1d6fb8;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.htl__when { color: var(--sp4-text-3, #6b757f); font-size: 12px; overflow-wrap: anywhere; }
+.htl__summary {
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--sp4-line-hi, #e5e9ef);
+  color: var(--sp4-text-2, #333d47);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.htl__note { margin: 0; color: var(--sp4-text-3, #6b757f); font-size: 11.5px; line-height: 1.4; }
+.htl__item--fold .htl__dot { background: #fff; border: 2px dashed #94a3b8; }
+.htl__more {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #1d6fb8;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.htl__more:hover { text-decoration: underline; }
+.htl__more:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; border-radius: 3px; }

@@ -48,6 +48,9 @@ import TablePager, { PAGE_STEP } from "../body/TablePager";
 import FilterBar from "../body/FilterBar";
 import EmptyNote from "../shared/EmptyNote";
 import BreachCopyButton from "../shared/BreachCopyButton";
+import HoursTimeline from "./HoursTimeline";
+import { askMenuRoom } from "../../lib/menuRoom";
+import { TIMELINE_RULES } from "../../lib/hoursTimeline";
 import DetailSidebar, { DetailSidebarFacts, DetailSidebarIdent, DetailSidebarSection } from "../shared/DetailSidebar";
 import { watchTableLabels } from "../../lib/tableLabels";
 import { onAlertsRequest, takeAlertsRequest } from "../../lib/alertsRequest";
@@ -499,6 +502,7 @@ function AlertPanel({ alert, org, start, canMap, onClose, onDecided, onToast, on
 
   return (
     <DetailSidebar
+      className="alr-panel"
       title={title}
       label={`${title}, ${alert.plate}`}
       itemKey={k}
@@ -541,6 +545,12 @@ function AlertPanel({ alert, org, start, canMap, onClose, onDecided, onToast, on
       <DetailSidebarSection title="What Happened">
         <Facts alert={alert} org={org} />
       </DetailSidebarSection>
+
+      {alert.kind === "hours" && TIMELINE_RULES.has(alert.hours?.rule) && (
+        <DetailSidebarSection title="Timeline">
+          <HoursTimeline key={alert.id} alert={alert} />
+        </DetailSidebarSection>
+      )}
 
       {alert.kind === "camera" && (
         <DetailSidebarSection title="Recording">
@@ -902,6 +912,14 @@ export default function AlertsScreen() {
   // The open alert, read from the page on screen: gone from it (decided away
   // under a filter, or a new page), the panel closes with it.
   const openAlert = open ? rows.find((r) => rowKey(r) === open.key) ?? null : null;
+  // A row's panel open: the left menu folds for room (lib/menuRoom, as the
+  // Compliance page does; operator, 2026-12-09) and opens again on close.
+  const panelOpen = Boolean(openAlert);
+  useEffect(() => {
+    if (!panelOpen) return undefined;
+    askMenuRoom(true);
+    return () => askMenuRoom(false);
+  }, [panelOpen]);
   const openKey = open?.key ?? null;
   // Closed, the focus goes back to the row it was opened from, so the
   // keyboard keeps its place (once the panel holding it has gone).
@@ -920,7 +938,7 @@ export default function AlertsScreen() {
   const maxFigure = Math.max(1, ...rows.map((r) => figureOf(r) ?? 0));
 
   return (
-    <div className="sp4-root sys-root aud-root alr-root" ref={rootRef}>
+    <div className={"sp4-root sys-root aud-root alr-root" + (panelOpen ? " alr-root--panel" : "")} ref={rootRef}>
       {toast && (
         <div className={`sp4-toast sp4-toast--${toast.tone}`} role="status" aria-live="polite">
           <span className="sp4-toast-text">{toast.text}</span>
