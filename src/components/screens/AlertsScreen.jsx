@@ -56,6 +56,12 @@ const POLL_MS = 60_000;
 const rowKey = (a) => `${a.kind}:${a.id}`;
 const NO_PICKS = new Map();
 
+// No escalating or de-escalating on this page (operator, 2026-12-09: "remove
+// deciding entirely"): no buttons, ticks, State column or filter, and the panel
+// shows no Decision section. Decisions already made stay saved on the server;
+// set this back to true to bring the whole of it back.
+const DECIDING = false;
+
 const EMPTY = {
   open: { icon: "ti-circle-check", title: "No Open Alerts", sub: "Every alert in this period has been escalated or de-escalated." },
   escalated: { icon: "ti-alert-triangle", title: "Nothing Escalated", sub: "No alert in this period has been escalated." },
@@ -529,7 +535,7 @@ function AlertPanel({ alert, org, start, canMap, onClose, onDecided, onToast, on
       <DetailSidebarFacts facts={[
         { label: alert.kind === "fuel" ? "Lost" : alert.kind === "camera" ? "Alarm" : alert.kind === "event" ? "Event" : alert.kind === "hours" ? "Rule" : "Over by", value: h.figure },
         { label: "When", value: when(alert.at) },
-        { label: "State", value: <span className={`sp4-pill sp4-pill--${st.tone}`} title={st.meaning}>{st.label}</span> },
+        ...(DECIDING ? [{ label: "State", value: <span className={`sp4-pill sp4-pill--${st.tone}`} title={st.meaning}>{st.label}</span> }] : []),
       ]} />
 
       <DetailSidebarSection title="What Happened">
@@ -558,7 +564,7 @@ function AlertPanel({ alert, org, start, canMap, onClose, onDecided, onToast, on
         </DetailSidebarSection>
       )}
 
-      <DetailSidebarSection title="Decision">
+      {DECIDING && <DetailSidebarSection title="Decision">
         {alert.history.length > 0 ? (
           <ol className="alr-history">
             {[...alert.history].reverse().map((d, i) => (
@@ -582,7 +588,7 @@ function AlertPanel({ alert, org, start, canMap, onClose, onDecided, onToast, on
             )}
           </p>
         )}
-      </DetailSidebarSection>
+      </DetailSidebarSection>}
     </DetailSidebar>
   );
 }
@@ -597,7 +603,8 @@ export default function AlertsScreen() {
   const queryClient = useQueryClient();
 
   const [kind, setKind] = useState("all");
-  const [status, setStatus] = useState("open");
+  // Every alert, decided before or not, while there is no deciding here.
+  const [status, setStatus] = useState(DECIDING ? "open" : "all");
   const [orgs, setOrgs] = useState([]);
   // A chip's id, or "custom" for days picked in the From / To fields.
   const [period, setPeriod] = useState("7d");
@@ -622,7 +629,7 @@ export default function AlertsScreen() {
       if (!r) return;
       setKind(r.kind);
       setAlarmPick(r.alarm);
-      setStatus("open");
+      setStatus(DECIDING ? "open" : "all");
       setReadF("all");
       setSearch("");
       setPeriod((p) => (p === "custom" ? "7d" : p));
@@ -744,7 +751,7 @@ export default function AlertsScreen() {
 
   const orgList = useMemo(() => page?.orgs ?? [], [page]);
   const orgById = useMemo(() => new Map(orgList.map((o) => [o.id, o])), [orgList]);
-  const decidable = (a) => Boolean(orgById.get(a.orgId)?.canDecide && a.choices.length > 0);
+  const decidable = (a) => DECIDING && Boolean(orgById.get(a.orgId)?.canDecide && a.choices.length > 0);
   const togglePick = (a) => editPicks((m) => { const k = rowKey(a); if (m.has(k)) m.delete(k); else m.set(k, a); });
   const shortName = (o) => {
     const c = companies.find((x) => x.id === companyForOrgCode(o?.code));
@@ -792,11 +799,11 @@ export default function AlertsScreen() {
     if (page && !first.stale && page.data.length === 0 && at.page > 0) goTo(at.page - 1);
   });
 
-  const activeCount = (kind !== "all") + (status !== "open") + (orgs.length > 0) + (period !== "7d") + (overBy > 0)
+  const activeCount = (kind !== "all") + (status !== (DECIDING ? "open" : "all")) + (orgs.length > 0) + (period !== "7d") + (overBy > 0)
     + (readF !== "all") + (alarm !== "");
 
   // Selecting: the ones on this page this account may decide.
-  const anyDecide = orgList.some((o) => o.canDecide);
+  const anyDecide = DECIDING && orgList.some((o) => o.canDecide);
   const pageDecidable = rows.filter(decidable);
   const pageAll = pageDecidable.length > 0 && pageDecidable.every((a) => pickedMap.has(rowKey(a)));
   const pageSome = pageDecidable.some((a) => pickedMap.has(rowKey(a)));
@@ -927,7 +934,7 @@ export default function AlertsScreen() {
           counts={counts} countsLoading={first.loading}
           series={daySeries} seriesLoading={history.isLoading}
           kinds={Object.keys(ALERT_KINDS).filter((k) => kindsHeld.has(k))}
-          orgs={orgs} kind={kind} read={readF}
+          orgs={orgs} kind={kind} read={readF} deciding={DECIDING}
           scope={orgs.length === 1 ? (shortName(orgById.get(orgs[0])) ?? "one organisation")
             : orgs.length ? `${orgs.length} organisations` : "all organisations"}
         />
@@ -987,12 +994,14 @@ export default function AlertsScreen() {
               ))}
             </div>
           )}
-          <div className="sp4-filter-group">
-            <span className="sp4-filter-label">State</span>
-            {STATUSES.map((s) => (
-              <Chip key={s.id} on={status === s.id} onClick={() => setStatus(s.id)} n={nStatus(s.id)}>{s.label}</Chip>
-            ))}
-          </div>
+          {DECIDING && (
+            <div className="sp4-filter-group">
+              <span className="sp4-filter-label">State</span>
+              {STATUSES.map((s) => (
+                <Chip key={s.id} on={status === s.id} onClick={() => setStatus(s.id)} n={nStatus(s.id)}>{s.label}</Chip>
+              ))}
+            </div>
+          )}
           <div className="sp4-filter-group">
             <span className="sp4-filter-label">Read</span>
             {READS.map((r) => (
@@ -1112,7 +1121,7 @@ export default function AlertsScreen() {
                   <th className="sp4-th--left">When</th>
                   <th className="sp4-th--left">Alert</th>
                   <th className="sp4-th--left">Details</th>
-                  <th className="sp4-th--left">State</th>
+                  {DECIDING && <th className="sp4-th--left">State</th>}
                   <th className="sp4-th--right">Action</th>
                 </tr>
               </thead>
@@ -1123,7 +1132,7 @@ export default function AlertsScreen() {
                   const expanded = open?.key === k;
                   const st = statusOf(a);
                   const h = headline(a);
-                  const canDecide = org?.canDecide && a.choices.length > 0;
+                  const canDecide = DECIDING && org?.canDecide && a.choices.length > 0;
                   const figure = figureOf(a);
                   const offers = new Set(a.choices.map((c) => c.outcome));
                   return (
@@ -1186,14 +1195,14 @@ export default function AlertsScreen() {
                               ? <>{a.camera.severity === "critical" ? "Critical" : a.camera.severity === "warning" ? "Warning" : "Information"}{a.camera.clips?.roadFacing || a.camera.clips?.driverFacing ? " · clip" : ""}{a.camera.driverName ? ` · ${a.camera.driverName}` : ""}</>
                               : <>+{Math.round(a.speeding.overByKmh)} km/h for {duration(a.speeding.durationSec)}{a.speeding.driverName ? ` · ${a.speeding.driverName}` : ""}</>}
                         </td>
-                        <td className="sp4-td--left">
+                        {DECIDING && <td className="sp4-td--left">
                           <span className="alr-state">
                             <span className={`sp4-pill sp4-pill--${st.tone}`} title={st.meaning}>{st.label}</span>
                             <span className="alr-state-sub">
                               {a.decision ? `${st.meaning}${a.decision.by ? ` · ${a.decision.by}` : ""}` : st.meaning}
                             </span>
                           </span>
-                        </td>
+                        </td>}
                         <td className="sp4-td--right">
                           <span className="alr-actions">
                             {(a.kind === "speeding" || a.kind === "hours") && <BreachCopyButton alert={a} />}
@@ -1205,7 +1214,7 @@ export default function AlertsScreen() {
                               <button type="button" className="sp4-ghost-btn"
                                       onClick={(e) => { e.stopPropagation(); toggle(a, "DEESCALATED"); }}>De-escalate</button>
                             )}
-                            {!canDecide && (
+                            {DECIDING && !canDecide && (
                               <button type="button" className="sp4-ghost-btn" onClick={(e) => { e.stopPropagation(); toggle(a); }}>
                                 {expanded ? "Hide" : "Details"}
                               </button>
