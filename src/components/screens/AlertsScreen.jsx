@@ -47,6 +47,7 @@ import TableToolbar from "../body/TableToolbar";
 import TablePager, { PAGE_STEP } from "../body/TablePager";
 import FilterBar from "../body/FilterBar";
 import EmptyNote from "../shared/EmptyNote";
+import BreachCopyButton from "../shared/BreachCopyButton";
 import DetailSidebar, { DetailSidebarFacts, DetailSidebarIdent, DetailSidebarSection } from "../shared/DetailSidebar";
 import { watchTableLabels } from "../../lib/tableLabels";
 import { onAlertsRequest, takeAlertsRequest } from "../../lib/alertsRequest";
@@ -1195,6 +1196,7 @@ export default function AlertsScreen() {
                         </td>
                         <td className="sp4-td--right">
                           <span className="alr-actions">
+                            {(a.kind === "speeding" || a.kind === "hours") && <BreachCopyButton alert={a} />}
                             {canDecide && offers.has("ESCALATED") && (
                               <button type="button" className="sp4-ghost-btn sp4-ghost-btn--crit"
                                       onClick={(e) => { e.stopPropagation(); toggle(a, "ESCALATED"); }}>Escalate</button>

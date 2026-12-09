@@ -30,16 +30,20 @@ export function receiveServerToast(toast, { sound = beep } = {}) {
 }
 
 /**
- * Where Open takes a pop-up on the Alerts page: the alarm's own list.
- * Overspeeding is its own kind; the three camera alarms are the Camera kind
- * with that alarm picked (the camera alarm filter, #39). A summary card opens
- * the camera list as a whole.
+ * Where Open takes a pop-up. Overspeeding opens the Alerts page on its own
+ * list; the camera alarms open the Camera page, the Alerts page listing only
+ * overspeeding and driver hours since 2026-12-09. A summary card opens Alerts
+ * only when every alarm in it is an overspeed.
+ *
+ * @returns {{ tab: 'alerts', view: { kind: string, alarm: string } } | { tab: 'dashcam' }}
  */
-export function alertsViewFor(toast) {
-  const alarm = toast?.data?.alarm ?? '';
-  if (alarm === 'overspeeding') return { kind: 'speeding', alarm: '' };
-  if (['no_seatbelt', 'phone_use', 'driver_distracted'].includes(alarm)) return { kind: 'camera', alarm };
-  return { kind: 'camera', alarm: '' };
+export function toastTarget(toast) {
+  const speeding = { tab: 'alerts', view: { kind: 'speeding', alarm: '' } };
+  if (toast?.kind === 'alarms') {
+    const kinds = Object.entries(toast?.data?.counts ?? {}).filter(([, n]) => n > 0).map(([k]) => k);
+    return kinds.length && kinds.every((k) => k === 'overspeeding') ? speeding : { tab: 'dashcam' };
+  }
+  return toast?.data?.alarm === 'overspeeding' ? speeding : { tab: 'dashcam' };
 }
 
 /** The card's words for Copy: one line to paste into a chat. */

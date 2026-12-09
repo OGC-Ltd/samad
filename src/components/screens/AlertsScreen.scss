@@ -122,6 +122,15 @@
 }
 
 .alr-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; white-space: nowrap; }
+/* The copy button (shared/BreachCopyButton): an icon, a word while it reports. */
+.alr-copy { display: inline-flex; align-items: center; gap: 4px; min-width: 30px; justify-content: center; }
+.alr-copy .ti { font-size: 15px; }
+.alr-copy--copied { color: #166534; border-color: #bbf7d0; }
+.alr-copy--again { color: #1d4ed8; border-color: #bfdbfe; }
+.alr-copy--failed { color: #b91c1c; }
+.alr-copy--busy .ti { animation: alr-copy-spin 0.9s linear infinite; }
+@keyframes alr-copy-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .alr-copy--busy .ti { animation: none; } }
 
 /* A filter stale under a new one loading: still readable, visibly not the answer. */
 .alr-table--stale .sp4-table { opacity: 0.55; transition: opacity 120ms ease; }

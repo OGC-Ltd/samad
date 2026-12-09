@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { alertsViewFor, receiveServerToast, toastCopyText } from './serverToasts';
+import { receiveServerToast, toastCopyText, toastTarget } from './serverToasts';
 import { resetToasts, toastsSnapshot } from './toasts';
 import { onAlertsRequest, requestAlertsView, takeAlertsRequest } from './alertsRequest';
 
@@ -43,17 +43,18 @@ describe('receiveServerToast', () => {
   });
 });
 
-describe('alertsViewFor', () => {
-  it('opens each camera alarm on its own list', () => {
-    expect(alertsViewFor(card())).toEqual({ kind: 'camera', alarm: 'phone_use' });
-    expect(alertsViewFor(card({ data: { alarm: 'no_seatbelt' } }))).toEqual({ kind: 'camera', alarm: 'no_seatbelt' });
-    expect(alertsViewFor(card({ data: { alarm: 'driver_distracted' } }))).toEqual({ kind: 'camera', alarm: 'driver_distracted' });
+describe('toastTarget', () => {
+  it('opens a camera alarm on the Camera page', () => {
+    expect(toastTarget(card())).toEqual({ tab: 'dashcam' });
+    expect(toastTarget(card({ data: { alarm: 'no_seatbelt' } }))).toEqual({ tab: 'dashcam' });
   });
-  it('opens overspeeding on the overspeeding list', () => {
-    expect(alertsViewFor(card({ data: { alarm: 'overspeeding' } }))).toEqual({ kind: 'speeding', alarm: '' });
+  it('opens overspeeding on the Alerts page, on its own list', () => {
+    expect(toastTarget(card({ data: { alarm: 'overspeeding' } }))).toEqual({ tab: 'alerts', view: { kind: 'speeding', alarm: '' } });
   });
-  it('opens a summary on the camera list as a whole', () => {
-    expect(alertsViewFor({ kind: 'alarms', data: { counts: { phone_use: 3 } } })).toEqual({ kind: 'camera', alarm: '' });
+  it('opens a summary on Alerts only when it is all overspeeding', () => {
+    expect(toastTarget({ kind: 'alarms', data: { counts: { overspeeding: 2 } } })).toEqual({ tab: 'alerts', view: { kind: 'speeding', alarm: '' } });
+    expect(toastTarget({ kind: 'alarms', data: { counts: { overspeeding: 2, phone_use: 1 } } })).toEqual({ tab: 'dashcam' });
+    expect(toastTarget({ kind: 'alarms', data: { counts: {} } })).toEqual({ tab: 'dashcam' });
   });
 });
 

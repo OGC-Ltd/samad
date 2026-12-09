@@ -16,7 +16,7 @@
 import { Component, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useAppActions } from '../../context/AppContext';
 import { dismissAllToasts, dismissToast, subscribeToasts, toastsSnapshot } from '../../lib/toasts';
-import { alertsViewFor, toastCopyText } from '../../lib/serverToasts';
+import { toastCopyText, toastTarget } from '../../lib/serverToasts';
 import { requestAlertsView } from '../../lib/alertsRequest';
 import { copyText } from '../../lib/copyText';
 import './ToastStack.css';
@@ -55,8 +55,9 @@ function CopyCard({ text }) {
 function Toast({ t, behind }) {
   const { setDesktopActiveTab } = useAppActions();
   const open = () => {
-    requestAlertsView(alertsViewFor(t));
-    setDesktopActiveTab('alerts');
+    const to = toastTarget(t);
+    if (to.view) requestAlertsView(to.view);
+    setDesktopActiveTab(to.tab);
     dismissToast(t.id);
   };
   return (
