@@ -67,7 +67,7 @@ export default function HoursTimeline({ alert }) {
       <p className="htl__summary">{summary}</p>
       {short && (
         <p className="htl__note">
-          The stored readings show less than the live count did: the tracker was probably out of signal for part of
+          The stored readings do not fully match the live count: the tracker was probably out of signal for part of
           this time and sent its readings later.
         </p>
       )}
