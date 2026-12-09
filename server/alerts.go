@@ -1,7 +1,8 @@
 package main
 
 // GET /alerts and friends, in fleet-server's shapes, from the partner's
-// events feed. Every partner event is listed, as one of three kinds:
+// events feed. Every partner event is one of three kinds (since 2026-12-09
+// only speeding and hours are listed: alertKinds):
 //
 //	speeding  the partner's over_speeding and geofence_speeding events
 //	camera    everything else from the dashcams: driver and road alarms (no
@@ -37,17 +38,16 @@ const (
 	kindHours    = "hours"
 )
 
-// The kinds this server lists, for the page's filter: Other only once the
-// platform has sent one, so the chip is not offered empty.
+// The kinds the Alerts page lists (operator, 2026-12-09: "we should only be
+// left with overspeeding and driving hours alerts"; the dashcam alarms have
+// the Camera page, and geofence events are not policy breaches). Camera and
+// event alerts are still kept, and can still be decided.
 func (s *Server) alertKinds() []string {
-	kinds := []string{kindSpeeding, kindCamera, kindHours}
-	for _, e := range s.store.Events() {
-		if alertKind(e) == kindEvent {
-			return append(kinds, kindEvent)
-		}
-	}
-	return kinds
+	return []string{kindSpeeding, kindHours}
 }
+
+// onAlertsPage: whether an alert of this kind is listed and counted.
+func onAlertsPage(kind string) bool { return kind == kindSpeeding || kind == kindHours }
 
 // alertKind is the Alerts page kind of an event.
 func alertKind(e PEvent) string {
@@ -132,7 +132,7 @@ func (s *Server) alertRows(user string, from, to time.Time) []alertRow {
 	var rows []alertRow
 	for _, e := range s.listedEvents() {
 		kind := alertKind(e)
-		if kind == "" {
+		if !onAlertsPage(kind) {
 			continue
 		}
 		occurred := parseTime(e.OccurredAt)
@@ -170,9 +170,11 @@ func (s *Server) alertJSON(r alertRow) map[string]any {
 	}
 	driver := ""
 	vname := e.Registration
+	var unitOnline any // the unit's state now, for the copied report's Status
 	if v, ok := s.store.Vehicle(e.VehicleID); ok {
 		driver = driverName(v)
 		vname = vehicleName(v)
+		unitOnline = online(v.Position)
 	}
 	out := map[string]any{
 		"kind":        r.kind,
@@ -189,17 +191,21 @@ func (s *Server) alertJSON(r alertRow) map[string]any {
 		"history":     hist,
 		"choices":     choicesFor(r.stat),
 		"cleared":     nil,
+		"unitOnline":  unitOnline,
 	}
 	if r.kind == kindHours {
 		rule, detail := s.store.HoursText(e, time.Now()) // today's words with the running figure, old breaches too
 		if e.Driver != "" {
 			driver = e.Driver // who had the vehicle at the time
 		}
+		copyTitle, copyDid := s.store.HoursCopy(e, time.Now()) // the copied report's words (hours_copy.go)
 		out["hours"] = map[string]any{
 			"rule":       e.Type,
 			"title":      rule,
 			"detail":     detail,
 			"driverName": driver,
+			"copyTitle":  copyTitle,
+			"copyDid":    copyDid,
 		}
 		return out
 	}
@@ -424,7 +430,7 @@ func (s *Server) alertHistory(w http.ResponseWriter, r *http.Request) {
 	type key struct{ day, kind string }
 	perDay := map[key]int{}
 	for _, e := range s.listedEvents() {
-		if kind := alertKind(e); kind != "" {
+		if kind := alertKind(e); onAlertsPage(kind) {
 			perDay[key{fleetDay(parseTime(e.OccurredAt)), kind}]++
 		}
 	}

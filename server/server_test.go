@@ -425,71 +425,79 @@ func TestAlertKind(t *testing.T) {
 	}
 }
 
-// The Alerts page's camera alarm filter: one alarm at a time, counted per alarm.
-func TestAlertsCameraAlarmFilter(t *testing.T) {
+// The Alerts page lists overspeeding and driver hours only (operator,
+// 2026-12-09); the dashcam alarms have the Camera page.
+func TestAlertsListSpeedingAndHoursOnly(t *testing.T) {
 	h := newHarness(t)
 	token, _ := h.login()
 	now := time.Now()
 	h.store.AddEvents([]PEvent{
 		cameraEvent("sb1", "no_seatbelt", now.Add(-3*time.Hour), ""),
-		cameraEvent("sb2", "no_seatbelt", now.Add(-2*time.Hour), ""),
 		cameraEvent("ph", "phone_use", now.Add(-time.Hour), ""),
-		cameraEvent("dd", "driver_distracted", now.Add(-50*time.Minute), ""),
-		cameraEvent("ln", "lane_departure", now.Add(-40*time.Minute), ""), // hidden: never listed or counted
+		{EventID: "gf", Source: "platform", Type: "geofence_entry", OccurredAt: now.Add(-40 * time.Minute).UTC().Format(time.RFC3339)},
 		{EventID: "sp", Source: "platform", Type: "over_speeding", OccurredAt: now.Add(-30 * time.Minute).UTC().Format(time.RFC3339)},
 	}, "")
+	h.store.mu.Lock()
+	h.store.p.Hours = &hoursState{Vehicles: map[int]*dutyState{}, Events: []PEvent{{
+		EventID: "hours:driving_time_day:7:" + fleetDay(now), Source: "hours", Type: ruleDriveDay,
+		OccurredAt: now.Add(-20 * time.Minute).UTC().Format(time.RFC3339), VehicleID: 7, Driver: "LUKA WANJALA",
+	}}}
+	h.store.mu.Unlock()
 
 	type page struct {
 		Counts []struct {
-			Kind  string `json:"kind"`
-			Alarm string `json:"alarm"`
-			N     int    `json:"n"`
+			Kind string `json:"kind"`
+			N    int    `json:"n"`
 		} `json:"counts"`
+		Orgs []struct {
+			Kinds []string `json:"kinds"`
+		} `json:"orgs"`
 		Data []struct {
-			ID string `json:"id"`
+			ID    string `json:"id"`
+			Kind  string `json:"kind"`
+			Hours *struct {
+				CopyTitle string `json:"copyTitle"`
+				CopyDid   string `json:"copyDid"`
+			} `json:"hours"`
 		} `json:"data"`
 	}
-	get := func(qs string) page {
-		t.Helper()
-		rec := h.do("GET", "/api/v1/alerts?"+qs, token, nil)
+	for _, kind := range []string{"all", "camera", "event"} {
+		rec := h.do("GET", "/api/v1/alerts?kind="+kind, token, nil)
 		if rec.Code != http.StatusOK {
-			t.Fatalf("%s: %d %s", qs, rec.Code, rec.Body)
+			t.Fatalf("%s: %d %s", kind, rec.Code, rec.Body)
 		}
-		return decodeData[page](t, rec.Body.Bytes())
-	}
-	ids := func(p page) []string {
-		var out []string
+		p := decodeData[page](t, rec.Body.Bytes())
+		var got []string
 		for _, r := range p.Data {
-			out = append(out, r.ID)
+			got = append(got, r.Kind)
+			if r.Kind == kindHours && (r.Hours == nil || r.Hours.CopyTitle != "Over 9 h Driving in a Day" ||
+				r.Hours.CopyDid != "has driven for more than 9 h today, beyond the 9 h daily driving limit") {
+				t.Errorf("hours copy words: %+v", r.Hours)
+			}
 		}
-		sort.Strings(out)
-		return out
+		sort.Strings(got)
+		want := "hours,speeding"
+		if kind != "all" {
+			want = ""
+		}
+		if strings.Join(got, ",") != want {
+			t.Errorf("kind=%s: got %q, want %q", kind, strings.Join(got, ","), want)
+		}
+		for _, c := range p.Counts {
+			if !onAlertsPage(c.Kind) {
+				t.Errorf("kind=%s counts a %s alert", kind, c.Kind)
+			}
+		}
+		if len(p.Orgs) != 1 || strings.Join(p.Orgs[0].Kinds, ",") != "speeding,hours" {
+			t.Errorf("kinds offered: %+v", p.Orgs)
+		}
 	}
 
-	for _, tc := range []struct{ qs, want string }{
-		{"kind=camera&alarm=no_seatbelt", "sb1,sb2"},
-		{"kind=camera&alarm=phone_use", "ph"},
-		{"kind=all&alarm=driver_distracted", "dd"},
-		{"kind=camera", "dd,ph,sb1,sb2"},
-		{"kind=camera&alarm=nonsense", "dd,ph,sb1,sb2"},       // unknown: ignored
-		{"kind=camera&alarm=lane_departure", "dd,ph,sb1,sb2"}, // hidden: as unknown
-		{"kind=speeding&alarm=no_seatbelt", ""},
-	} {
-		if got := strings.Join(ids(get(tc.qs)), ","); got != tc.want {
-			t.Errorf("%s: got %q, want %q", tc.qs, got, tc.want)
-		}
-	}
-
-	// The counts tell the chips what each alarm would show, whatever is picked.
-	n := map[string]int{}
-	for _, c := range get("kind=camera&alarm=phone_use").Counts {
-		n[c.Kind+"/"+c.Alarm] += c.N
-	}
-	want := map[string]int{"camera/no_seatbelt": 2, "camera/phone_use": 1, "camera/driver_distracted": 1, "camera/": 0, "camera/lane_departure": 0, "speeding/": 1}
-	for k, w := range want {
-		if n[k] != w {
-			t.Errorf("count %s: got %d, want %d (all %v)", k, n[k], w, n)
-		}
+	// The badge counts the two kinds only.
+	rec := h.do("GET", "/api/v1/alerts/summary", token, nil)
+	sum := decodeData[map[string]any](t, rec.Body.Bytes())
+	if sum["open"] != 2.0 || sum["camera"] != 0.0 || sum["event"] != 0.0 {
+		t.Errorf("summary: %v", sum)
 	}
 }
 
