@@ -30,6 +30,11 @@ export const NAV_ITEMS = [
   { key: 'dashcam',      label: 'Camera',       icon: 'video',     permission: 'vss:alarms'       },
   // Driver Conduct, Movements, End of Shift and Weekly Incidents on the letterhead (operator, 2026-11-03).
   { key: 'reports',      label: 'Reports',      icon: 'file-analytics', permission: 'telemetry:read' },
+  // The Road Safety Standard's requirements the system measures (operator,
+  // 2026-11-23). Whoever opens Alerts opens it: alerts:read alone is held by
+  // supervisors and operators only, the other roles reach Alerts by the
+  // fuel-theft or analytics grant.
+  { key: 'compliance',   label: 'Compliance',   icon: 'shield-check', permission: ['alerts:read', 'fuel_theft:read', 'analytics:read'] },
 ];
 
 function weatherDesc(code) {
